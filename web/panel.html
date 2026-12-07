@@ -462,6 +462,7 @@
         <button role="tab" data-tab="semana" aria-selected="false">Semana</button>
         <button role="tab" data-tab="agenda" aria-selected="false">Día</button>
         <button role="tab" data-tab="numeros" aria-selected="false">Números</button>
+        <button role="tab" data-tab="caja" aria-selected="false">Caja</button>
         <button role="tab" data-tab="pendientes" aria-selected="false">Pendientes <span class="badge oculto" id="badge-pend"></span></button>
         <button role="tab" data-tab="fijos" aria-selected="false">Fijos</button>
         <button role="tab" data-tab="profesionales" aria-selected="false">Profesionales</button>
@@ -602,6 +603,32 @@
         </div>
         <div class="seccion-titulo"><h2>Solicitudes de horario fijo</h2></div>
         <div id="lista-sol" class="lista"></div>
+      </section>
+
+      <!-- CAJA: quién cobró, gastos y quién los pagó -->
+      <section data-vista="caja" class="oculto">
+        <div class="seccion-titulo"><h2>Caja del mes</h2><input type="month" id="caja-mes" aria-label="Mes" style="max-width:190px"></div>
+        <h3 style="margin:0 0 6px">Lo del mes: facturado y cobrado</h3>
+        <p class="suave chico" style="margin:0 0 10px">Facturado: las horas reservadas y los fijos del mes. Cobrado: solo lo que alguien del equipo marcó como pagado, con a quién le pagaron.</p>
+        <div class="kpis" id="caja-fact"></div>
+        <h3 style="margin:18px 0 6px">Caja: quién tiene la plata</h3>
+        <div class="kpis" id="caja-kpis"></div>
+        <div id="caja-personas"></div>
+        <div class="seccion-titulo"><h2>Cobros sin asignar</h2><span class="suave chico">Pagos que no dicen a quién le pagaron</span></div>
+        <div id="caja-sin"></div>
+        <div class="seccion-titulo"><h2>Gastos del mes</h2></div>
+        <form id="form-gasto" class="bloque" autocomplete="off">
+          <div class="fila2">
+            <div class="campo"><label for="g-fecha">Fecha</label><input id="g-fecha" type="date" required></div>
+            <div class="campo"><label for="g-concepto">Concepto</label><input id="g-concepto" list="dl-conceptos" required maxlength="80" placeholder="Ej: Edesur"><datalist id="dl-conceptos"></datalist></div>
+            <div class="campo"><label for="g-importe">Importe ($)</label><input id="g-importe" type="number" min="1" required></div>
+            <div class="campo"><label for="g-nota">Nota (opcional)</label><input id="g-nota" maxlength="500" placeholder="Ej: factura de noviembre"></div>
+          </div>
+          <div class="campo"><label>¿Quién lo pagó?</label><div class="grupo-grande" id="g-quien"></div></div>
+          <div id="g-error" class="aviso aviso-error oculto" role="alert"></div>
+          <button class="btn btn-acento" id="g-guardar">Cargar gasto</button>
+        </form>
+        <div id="caja-gastos" style="margin-top:12px"></div>
       </section>
 
       <!-- FIJOS -->

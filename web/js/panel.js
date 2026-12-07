@@ -293,7 +293,7 @@ function irA(tab) {
   st.tab = tab;
   $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
   $$('[data-vista]').forEach((s) => s.classList.toggle('oculto', s.dataset.vista !== tab));
-  ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, numeros: pintarNumeros, agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
+  ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, numeros: pintarNumeros, caja: pintarCaja, agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
 }
 $$('.tabs button').forEach((b) => (b.onclick = () => irA(b.dataset.tab)));
 
@@ -605,7 +605,7 @@ async function pintarNumeros() {
     <div class="kpi"><div class="t">Profesionales que vinieron</div><div class="v">${S.n_profesionales}</div>
       <div class="d">${flecha(difP, Math.abs(difP))} ${vs} (${C.n_profesionales})</div></div>
     <div class="kpi"><div class="t">Cobrado</div><div class="v">${pesos(S.cobrado)}</div>
-      <div class="d">${S.cobros_por_persona.length ? S.cobros_por_persona.map((x) => `${esc(x.recibio)} <strong>${pesos(x.monto)}</strong>`).join(' · ') : 'Sin pagos cargados en el período.'}
+      <div class="d">${S.cobros_por_persona.length ? S.cobros_por_persona.map((x) => `${esc(x.recibio || 'Sin asignar')} <strong>${pesos(x.monto)}</strong>`).join(' · ') : 'Sin pagos cargados en el período.'}
         ${difCob === null ? '' : `<br>${flecha(difCob, Math.abs(difCob) + '%')} ${vs}`}</div></div>
     <div class="kpi"><div class="t">Falta cobrar (hoy)</div><div class="v">${pesos(P.total)}</div>
       <div class="d">${P.items.length} ${P.items.length === 1 ? 'pendiente' : 'pendientes'} (lista abajo)</div></div>`;
@@ -1330,7 +1330,11 @@ async function pintarComprobantes() {
     </div>`;
   }).join('');
   const revisar = async (c, aceptar, monto, nota, msg) => {
-    try { await llamar('revisar_comprobante', { p_id: c.id, p_aceptar: aceptar, p_monto: monto, p_medio: 'transferencia', p_nota: nota }, msg); refrescar(); }
+    try {
+      await llamar('revisar_comprobante', { p_id: c.id, p_aceptar: aceptar, p_monto: monto, p_medio: 'transferencia', p_nota: nota }, msg);
+      if (aceptar) await pedirQuienRecibioPedido(c.pedido_id);
+      refrescar();
+    }
     catch (err) { errorEn(null, err); }
   };
   $$('[data-ver-comp]').forEach((im) => (im.onclick = () => abrirModal(`<h2 id="modal-titulo">Comprobante de ${esc(lista[im.dataset.verComp].nombre)}</h2>
@@ -1535,41 +1539,190 @@ async function pintarPendientes() {
   $$('[data-fijo]', ls).forEach((b) => (b.onclick = () => detalleFijo(Number(b.dataset.fijo), null, false)));
 }
 
+
+// ================================================================ CAJA (cobros por persona, gastos y quién los pagó)
+const CONCEPTOS_BASE = ['ABL', 'AySA', 'Cable', 'Edesur', 'Gastos MKT', 'Limpieza', 'Art. de limpieza y generales', 'Metrogas', 'Telefónica'];
+let gastoQuien = null;
+async function pintarCaja() {
+  const periodo = $('#caja-mes').value || hoyAR().slice(0, 7);
+  $('#caja-mes').value = periodo;
+  if (!$('#g-fecha').value || $('#g-fecha').value.slice(0, 7) !== periodo) $('#g-fecha').value = periodo === hoyAR().slice(0, 7) ? hoyAR() : `${periodo}-01`;
+  const [{ data: C, error }, { data: F, error: e2 }] = await Promise.all([
+    sb.rpc('caja_del_mes', { p_periodo: periodo }), sb.rpc('facturado_del_mes', { p_periodo: periodo })]);
+  if (error || e2) return errorEn(null, error || e2);
+  const fact = F.horas_facturado + F.fijos_facturado, cobr = F.horas_cobrado + F.fijos_cobrado;
+  $('#caja-fact').innerHTML = `
+    <div class="kpi"><div class="t">Facturado</div><div class="v">${pesos(fact)}</div>
+      <div class="d">Horas ${pesos(F.horas_facturado)} · Fijos ${pesos(F.fijos_facturado)}</div></div>
+    <div class="kpi"><div class="t">Cobrado (validado)</div><div class="v">${pesos(cobr)}</div>
+      <div class="d">Horas ${pesos(F.horas_cobrado)} · Fijos ${pesos(F.fijos_cobrado)}${fact ? ` · ${Math.round((cobr / fact) * 100)}%` : ''}</div></div>
+    <div class="kpi"><div class="t">Falta cobrar</div><div class="v" style="color:${fact - cobr > 0 ? 'var(--error)' : 'inherit'}">${pesos(Math.max(0, fact - cobr))}</div>
+      <div class="d">Horas ${pesos(Math.max(0, F.horas_facturado - F.horas_cobrado))} · Fijos ${pesos(Math.max(0, F.fijos_facturado - F.fijos_cobrado))}</div></div>`;
+  const quienes = C.quienes || [];
+  const monto = (lista, p) => (lista.find((x) => x.persona === p)?.monto || 0);
+  const sinAsignar = C.sin_asignar.reduce((t, x) => t + x.monto, 0);
+  const resultado = C.total_cobrado - C.total_gastos;
+  const conSigno = (n) => (n < 0 ? `−${pesos(-n)}` : pesos(n));
+
+  $('#caja-kpis').innerHTML = `
+    <div class="kpi"><div class="t">Cobrado</div><div class="v">${pesos(C.total_cobrado)}</div>
+      <div class="d">${quienes.map((p) => `${esc(p)} <strong>${pesos(monto(C.cobros_por_persona, p))}</strong>`).join(' · ')}${sinAsignar ? ` · <span style="color:var(--error)">Sin asignar ${pesos(sinAsignar)}</span>` : ''}</div></div>
+    <div class="kpi"><div class="t">Gastos</div><div class="v">${pesos(C.total_gastos)}</div>
+      <div class="d">${quienes.map((p) => `${esc(p)} <strong>${pesos(monto(C.gastos_por_persona, p))}</strong>`).join(' · ')}</div></div>
+    <div class="kpi"><div class="t">Resultado del mes</div><div class="v">${conSigno(resultado)}</div><div class="d">Cobrado menos gastos</div></div>`;
+
+  // Cuánto tiene cada uno en mano y, si reparten en partes iguales, quién le pasa a quién
+  const filas = quienes.map((p) => ({ p, cobro: monto(C.cobros_por_persona, p), gasto: monto(C.gastos_por_persona, p) }))
+    .map((x) => ({ ...x, neto: x.cobro - x.gasto }));
+  const parte = quienes.length ? (resultado - sinAsignar) / quienes.length : 0;
+  const saldos = filas.map((x) => ({ p: x.p, d: Math.round(x.neto - parte) }));
+  const pasos = [];
+  const deudores = saldos.filter((x) => x.d > 0).sort((a, b) => b.d - a.d), acreedores = saldos.filter((x) => x.d < 0).sort((a, b) => a.d - b.d);
+  for (const d of deudores) for (const a of acreedores) {
+    const m = Math.min(d.d, -a.d);
+    if (m > 0) { pasos.push(`${esc(d.p)} le pasa <strong>${pesos(m)}</strong> a ${esc(a.p)}`); d.d -= m; a.d += m; }
+  }
+  $('#caja-personas').innerHTML = `<table class="tabla"><thead><tr><th>Persona</th><th>Cobró</th><th>Pagó gastos</th><th>Le queda</th></tr></thead><tbody>
+    ${filas.map((x) => `<tr><td><strong>${esc(x.p)}</strong></td><td>${pesos(x.cobro)}</td><td>${pesos(x.gasto)}</td><td><strong>${conSigno(x.neto)}</strong></td></tr>`).join('')}
+    ${sinAsignar ? `<tr><td class="suave">Sin asignar</td><td>${pesos(sinAsignar)}</td><td>—</td><td class="suave">Asignalos abajo</td></tr>` : ''}
+    <tr><td><strong>Total</strong></td><td><strong>${pesos(C.total_cobrado)}</strong></td><td><strong>${pesos(C.total_gastos)}</strong></td><td><strong>${conSigno(resultado)}</strong></td></tr></tbody></table>
+    ${quienes.length > 1 ? `<p class="aviso aviso-info chico" style="margin-top:10px">Si reparten en partes iguales (${conSigno(Math.round(parte))} cada uno): ${pasos.length ? pasos.join(' · ') : 'ya están parejos'}.${sinAsignar ? ' Falta asignar cobros: el cálculo cambia cuando los asignes.' : ''}</p>` : ''}`;
+
+  $('#caja-sin').innerHTML = C.sin_asignar.length ? `<table class="tabla"><thead><tr><th>Fecha</th><th>Profesional</th><th>Monto</th><th>Medio</th><th>¿A quién le pagaron?</th></tr></thead><tbody>
+    ${C.sin_asignar.map((x) => `<tr><td>${fechaCorta(x.fecha)}</td><td>${esc(x.nombre || '—')}${x.fijo ? ' <small class="suave">(fijo)</small>' : ''}</td><td>${pesos(x.monto)}</td><td>${esc(nombreMedio(x.medio))}</td>
+      <td>${quienes.map((p) => `<button type="button" class="btn btn-borde btn-chico" data-asignar="${x.pago_id}" data-quien="${esc(p)}">${esc(p)}</button>`).join(' ')}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="suave">Todos los cobros del mes dicen a quién le pagaron. ✓</p>';
+  $$('[data-asignar]').forEach((b) => (b.onclick = async () => {
+    try { await llamar('asignar_cobro', { p_pago_id: Number(b.dataset.asignar), p_recibio: b.dataset.quien }, `Asignado a ${b.dataset.quien}`); pintarCaja(); } catch (err) { errorEn(null, err); }
+  }));
+
+  $('#dl-conceptos').innerHTML = [...new Set([...CONCEPTOS_BASE, ...(C.conceptos || [])])].sort((a, b) => a.localeCompare(b, 'es')).map((c) => `<option value="${esc(c)}">`).join('');
+  $('#g-quien').innerHTML = quienes.map((p) => `<button type="button" class="chip" data-gq="${esc(p)}" aria-pressed="${gastoQuien === p}">${esc(p)}</button>`).join('');
+  $$('#g-quien .chip').forEach((b) => (b.onclick = () => { gastoQuien = b.dataset.gq; $$('#g-quien .chip').forEach((x) => x.setAttribute('aria-pressed', x === b)); }));
+  $('#caja-gastos').innerHTML = C.gastos.length ? `<table class="tabla"><thead><tr><th>Fecha</th><th>Concepto</th><th>Importe</th><th>Lo pagó</th><th></th></tr></thead><tbody>
+    ${C.gastos.map((g) => `<tr><td>${fechaCorta(g.fecha)}</td><td><strong>${esc(g.concepto)}</strong>${g.nota ? `<br><small class="suave">${esc(g.nota)}</small>` : ''}</td>
+      <td>${pesos(g.importe)}</td><td>${esc(g.pagado_por)}</td><td><button type="button" class="btn btn-borde btn-chico" data-anular-gasto="${g.id}">Anular</button></td></tr>`).join('')}
+    <tr><td></td><td><strong>Total</strong></td><td><strong>${pesos(C.total_gastos)}</strong></td><td></td><td></td></tr></tbody></table>`
+    : '<p class="suave">Todavía no hay gastos cargados este mes.</p>';
+  $$('[data-anular-gasto]').forEach((b) => (b.onclick = async () => {
+    if (await preguntar({ titulo: '¿Anular este gasto?', texto: 'Deja de sumar en la caja del mes. Queda registrado en el historial.', aceptar: 'Anular', peligro: true }) === null) return;
+    try { await llamar('anular_gasto', { p_id: Number(b.dataset.anularGasto) }, 'Gasto anulado'); pintarCaja(); } catch (err) { errorEn(null, err); }
+  }));
+}
+$('#caja-mes').onchange = () => pintarCaja();
+$('#form-gasto').onsubmit = async (e) => {
+  e.preventDefault();
+  if (!gastoQuien) return errorEn($('#g-error'), 'Elegí quién lo pagó.');
+  const btn = $('#g-guardar'); btn.disabled = true;
+  try {
+    await llamar('cargar_gasto', { p_fecha: $('#g-fecha').value, p_concepto: $('#g-concepto').value.trim(), p_importe: Number($('#g-importe').value),
+      p_pagado_por: gastoQuien, p_nota: $('#g-nota').value.trim() || null }, 'Gasto cargado');
+    $('#g-concepto').value = ''; $('#g-importe').value = ''; $('#g-nota').value = ''; $('#g-error').classList.add('oculto');
+    $('#caja-mes').value = $('#g-fecha').value.slice(0, 7);
+    pintarCaja();
+  } catch (err) { errorEn($('#g-error'), err); }
+  btn.disabled = false;
+};
+
+// Al aceptar un comprobante: ¿a quién le llegó la plata?
+function pedirQuienRecibioPedido(pedidoId) {
+  const quienes = quienesCobran();
+  if (!quienes.length) return Promise.resolve();
+  return new Promise((listo) => {
+    abrirModal(`<h2 id="modal-titulo">¿A quién le llegó la transferencia?</h2>
+      <p class="suave chico">Pedido #${pedidoId}. Así queda claro en la Caja del mes quién cobró.</p>
+      <div class="grupo-grande">${quienes.map((p) => `<button type="button" class="chip" data-llego="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+      <p style="margin-top:14px"><button type="button" class="btn btn-borde btn-chico" id="llego-despues">Lo asigno después</button></p>`);
+    $$('[data-llego]').forEach((b) => (b.onclick = async () => {
+      try { await llamar('marcar_quien_recibio_pedido', { p_recibio: b.dataset.llego, p_pedido_id: pedidoId }, `Cobro de ${b.dataset.llego}`); } catch (err) { toast('No se guardó a quién le llegó: ' + mensajeError(err)); }
+      cerrarModal(); listo();
+    }));
+    $('#llego-despues').onclick = () => { cerrarModal(); listo(); };
+  });
+}
+
 // ================================================================ FIJOS
 async function pintarFijos() {
   const cont = $('#lista-fijos');
   cont.innerHTML = '<div class="cargando">Cargando…</div>';
   const periodo = hoyAR().slice(0, 7);
-  $('#fijos-mes').textContent = 'Pagos de ' + periodo;
-  const [f, c] = await Promise.all([
+  const limite = Number(st.cfg.dia_limite_pago_fijo || 10), atrasado = Number(hoyAR().slice(8)) > limite;
+  $('#fijos-mes').textContent = `Pagos de ${periodo} · se pagan del 1 al ${limite}`;
+  const [f, c, pg] = await Promise.all([
     sb.from('fijos').select('*, profesionales(nombre, whatsapp), consultorios(nombre)').eq('estado', 'activo').order('dia_semana'),
     sb.rpc('fijos_del_mes', { p_periodo: periodo }),
+    sb.from('pagos').select('id, fijo_id, monto, medio, recibio, pagado_en').eq('periodo', periodo).eq('anulado', false).order('pagado_en'),
   ]);
   if (f.error || c.error) return errorEn(null, f.error || c.error);
   if (!f.data.length) { cont.innerHTML = '<p class="suave">Todavía no hay horarios fijos.</p>'; return; }
   const cuentaDe = (id) => (c.data || []).find((x) => x.fijo_id === id) || { debe: 0, pagado: 0 };
-  // Un renglón por profesional: todos sus fijos juntos y el total del mes, para ver de un vistazo si pagó todo
+  // Un renglón por profesional: todos sus fijos, lo que pagó en el mes (aunque sea en partes) y lo que falta
   const grupos = new Map();
   for (const x of f.data) {
     const k = x.profesional_id;
-    if (!grupos.has(k)) grupos.set(k, { nombre: x.profesionales.nombre, fijos: [] });
+    if (!grupos.has(k)) grupos.set(k, { id: k, nombre: x.profesionales.nombre, fijos: [] });
     grupos.get(k).fijos.push(x);
   }
-  const lista = [...grupos.values()].sort((g1, g2) => g1.nombre.localeCompare(g2.nombre, 'es'));
-  const pillDe = (debe, pag) => (pag >= debe ? '<span class="pill pill-ok">Pagado</span>'
-    : pag > 0 ? `<span class="pill pill-alerta">Falta ${pesos(debe - pag)}</span>` : `<span class="pill pill-error">Debe ${pesos(debe)}</span>`);
-  cont.innerHTML = `<table class="tabla"><thead><tr><th>Profesional</th><th>Día y horario</th><th>Consultorio</th><th>Semanal</th><th>Este mes</th></tr></thead>
+  const lista = [...grupos.values()].map((g) => {
+    const ids = new Set(g.fijos.map((x) => x.id));
+    const debe = g.fijos.reduce((t, x) => t + cuentaDe(x.id).debe, 0), pag = g.fijos.reduce((t, x) => t + cuentaDe(x.id).pagado, 0);
+    return { ...g, debe, pag, falta: Math.max(0, debe - pag), pagos: (pg.data || []).filter((p) => ids.has(p.fijo_id)) };
+  }).sort((g1, g2) => (g2.falta > 0) - (g1.falta > 0) || g1.nombre.localeCompare(g2.nombre, 'es'));
+  const pillDe = (g) => (g.pag >= g.debe ? '<span class="pill pill-ok">Pagado</span>'
+    : atrasado ? `<span class="pill pill-error">Atrasado · falta ${pesos(g.falta)}</span>`
+    : g.pag > 0 ? `<span class="pill pill-alerta">Falta ${pesos(g.falta)}</span>` : `<span class="pill pill-info">A pagar ${pesos(g.debe)}</span>`);
+  // Agrupa los pagos del mismo día y la misma persona (un cobro repartido entre varios fijos)
+  const pagosTxt = (g) => {
+    const m = new Map();
+    for (const p of g.pagos) { const k = `${p.pagado_en}|${p.recibio || ''}|${p.medio}`; m.set(k, (m.get(k) || 0) + p.monto); }
+    return [...m.entries()].map(([k, v]) => { const [d, r] = k.split('|'); return `${fechaCorta(d)} ${pesos(v)}${r ? ' · ' + esc(r) : ' · <span style="color:var(--error)">sin asignar</span>'}`; }).join('<br>');
+  };
+  const totDebe = lista.reduce((t, g) => t + g.debe, 0), totPag = lista.reduce((t, g) => t + g.pag, 0);
+  cont.innerHTML = `<div class="kpis">
+      <div class="kpi"><div class="t">Fijos del mes</div><div class="v">${pesos(totDebe)}</div><div class="d">${lista.length} profesionales</div></div>
+      <div class="kpi"><div class="t">Cobrado</div><div class="v">${pesos(totPag)}</div><div class="d">${totDebe ? Math.round((totPag / totDebe) * 100) : 0}% del mes</div></div>
+      <div class="kpi"><div class="t">Falta cobrar</div><div class="v">${pesos(Math.max(0, totDebe - totPag))}</div><div class="d">${lista.filter((g) => g.falta > 0).length} con saldo${atrasado ? ' · ya pasó el día ' + limite : ''}</div></div></div>
+    <table class="tabla"><thead><tr><th>Profesional</th><th>Día y horario</th><th>Consultorio</th><th>Semanal</th><th>Este mes</th><th>Pagos del mes</th></tr></thead>
     ${lista.map((g) => {
       const n = g.fijos.length;
-      const debe = g.fijos.reduce((t, x) => t + cuentaDe(x.id).debe, 0), pag = g.fijos.reduce((t, x) => t + cuentaDe(x.id).pagado, 0);
       return `<tbody class="grupo-fijo">${g.fijos.map((x, i) => `<tr class="click" data-fijo="${x.id}">
         ${i === 0 ? `<td rowspan="${n}"><strong>${esc(g.nombre)}</strong>${n > 1 ? `<br><small class="suave">${n} horarios fijos</small>` : ''}</td>` : ''}
         <td>${DIAS[x.dia_semana]} · ${esc(rangos(x.horas))}${x.hasta ? `<br><small class="suave">Hasta el ${esc(fechaCorta(x.hasta))}</small>` : ''}</td>
         <td>${esc(x.consultorios.nombre)}</td>
         <td>${pesos(x.precio_semanal)}${n > 1 ? `<br><small class="suave">Este mes ${pesos(cuentaDe(x.id).debe)}</small>` : ''}</td>
-        ${i === 0 ? `<td rowspan="${n}">${n > 1 ? `<div style="margin-bottom:4px">Total <strong>${pesos(debe)}</strong></div>` : ''}${pillDe(debe, pag)}</td>` : ''}</tr>`).join('')}</tbody>`;
+        ${i === 0 ? `<td rowspan="${n}">Total <strong>${pesos(g.debe)}</strong><br>${pillDe(g)}</td>
+          <td rowspan="${n}"><small>${g.pagos.length ? pagosTxt(g) : '<span class="suave">Todavía nada</span>'}</small>
+            ${g.falta > 0 ? `<br><button type="button" class="btn btn-acento btn-chico" data-cobrar-prof="${g.id}" style="margin-top:6px">Registrar cobro</button>` : ''}</td>` : ''}</tr>`).join('')}</tbody>`;
     }).join('')}</table>`;
-  $$('[data-fijo]', cont).forEach((tr) => (tr.onclick = () => detalleFijo(Number(tr.dataset.fijo), null, false)));
+  $$('[data-fijo]', cont).forEach((tr) => (tr.onclick = (e) => { if (e.target.closest('[data-cobrar-prof]')) return; detalleFijo(Number(tr.dataset.fijo), null, false); }));
+  $$('[data-cobrar-prof]', cont).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); modalCobroFijos(lista.find((g) => g.id === Number(b.dataset.cobrarProf)), periodo); }));
+}
+
+// Cobro del mes de un profesional con fijos: puede ser una parte; queda asentado a quién le pagó
+function modalCobroFijos(g, periodo) {
+  abrirModal(`<h2 id="modal-titulo">Registrar cobro · ${esc(g.nombre)}</h2>
+    <p class="contexto">Fijos de ${esc(periodo)}: total ${pesos(g.debe)} · ya pagó ${pesos(g.pag)} · falta <strong>${pesos(g.falta)}</strong></p>
+    <form id="form-cf">
+      <div class="fila2">
+        <div class="campo"><label for="cf-monto">¿Cuánto pagó?</label><input id="cf-monto" type="number" min="1" max="${g.falta}" value="${g.falta}" required>
+          <div class="ayuda">Si pagó una parte, poné esa parte: el resto queda pendiente.</div></div>
+        <div class="campo"><label for="cf-medio">Medio</label><select id="cf-medio">${medioOpts('transferencia')}</select></div>
+      </div>
+      ${campoRecibio('cf-recibio')}
+      <div id="cf-error" class="aviso aviso-error oculto" role="alert"></div>
+      <button class="btn btn-acento btn-bloque" id="cf-ok">Marcar como cobrado</button>
+    </form>`);
+  const recibio = conectarRecibio('cf-recibio');
+  $('#form-cf').onsubmit = async (e) => {
+    e.preventDefault();
+    if (faltaRecibio(recibio())) return errorEn($('#cf-error'), 'Elegí a quién le pagaron.');
+    const b = $('#cf-ok'); b.disabled = true;
+    try {
+      await llamar('registrar_cobro_fijos', { p_profesional_id: g.id, p_periodo: periodo, p_monto: Number($('#cf-monto').value),
+        p_medio: $('#cf-medio').value, p_recibio: recibio() || quienesCobran()[0] }, 'Cobro registrado');
+      cerrarModal(); refrescar();
+    } catch (err) { b.disabled = false; errorEn($('#cf-error'), err); }
+  };
 }
 
 // ================================================================ PROFESIONALES
