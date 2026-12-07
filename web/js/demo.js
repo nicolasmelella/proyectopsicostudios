@@ -683,6 +683,16 @@ export function crearClienteDemo() {
       if (fechasFijo(f).some((d) => !libre(p_consultorio, d, p_horas))) return err('SIN_LUGAR', 'Alguna semana ya está ocupada en ese horario');
       db.fijos.push(f); ocuparFijo(f); return f.id;
     },
+    modificar_fijo({ p_fijo_id, p_consultorio, p_horas, p_desde }) {
+      const f = db.fijos.find((x) => x.id === p_fijo_id);
+      if (!f) return err('NO_ENCONTRADO', 'No existe ese fijo');
+      const antes = [...db.ocupaciones].filter(([k, o]) => o.fijo_id === f.id && k.split('|')[1] >= hoy);
+      antes.forEach(([k]) => db.ocupaciones.delete(k));
+      const nuevo = { ...f, consultorio_id: p_consultorio, dia_semana: diaSemana(p_desde), horas: [...p_horas].sort((a, b) => a - b), desde: p_desde };
+      if (fechasFijo(nuevo).some((d) => !libre(p_consultorio, d, nuevo.horas))) { antes.forEach(([k, o]) => db.ocupaciones.set(k, o)); return err('SIN_LUGAR', 'Alguna semana ya está ocupada en ese horario'); }
+      Object.assign(f, nuevo, { precio_semanal: nuevo.horas.reduce((s, h) => s + precioHora('fijo', h, p_desde), 0) });
+      ocuparFijo(f);
+    },
     // Copia simplificada de 23_vista_ejecutiva.sql
     vista_ejecutiva({ p_desde, p_hasta }) {
       soloEquipo();
