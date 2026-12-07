@@ -1045,6 +1045,35 @@ export function crearClienteDemo() {
       db.reservas = db.reservas.filter((x) => x.id !== r.id);
       for (const [k, o] of db.ocupaciones) if (o.reserva_id === r.id) db.ocupaciones.delete(k);
     },
+    marcar_dia_sin_cobro({ p_fecha, p_motivo, p_cerrar = true }) {
+      if (diaSemana(p_fecha) === 7) return err('DOMINGO', 'Los domingos ya está cerrado');
+      if (db.fijo_excepciones.some((e) => e.fecha === p_fecha && e.motivo === 'Sin cobro')) return err('YA_MARCADO', 'Ese día ya está marcado sin cobro');
+      let n = 0;
+      for (const f of db.fijos.filter((x) => ['activo', 'solicitud'].includes(x.estado) && x.dia_semana === diaSemana(p_fecha) && x.desde <= p_fecha && (!x.hasta || x.hasta >= p_fecha))) {
+        db.fijo_excepciones.push({ fijo_id: f.id, fecha: p_fecha, motivo: 'Sin cobro' }); n++;
+        for (const [k, o] of db.ocupaciones) if (o.fijo_id === f.id && k.split('|')[1] === p_fecha) db.ocupaciones.delete(k);
+      }
+      if (p_cerrar) {
+        const b = { id: nuevoId(), consultorio_id: null, fecha: p_fecha, hora_desde: cfg('hora_apertura'), hora_hasta: cfg('hora_cierre'), motivo: 'Sin cobro' + (p_motivo ? ': ' + p_motivo : '') };
+        db.bloqueos.push(b);
+        db.consultorios.forEach((c) => { for (let h = b.hora_desde; h < b.hora_hasta; h++) { const k = key(c.id, p_fecha, h); if (!db.ocupaciones.has(k)) db.ocupaciones.set(k, { bloqueo_id: b.id }); } });
+      }
+      return { fijos: n, cerrado: !!p_cerrar, reservas_sueltas: db.reservas.filter((r) => r.fecha === p_fecha && ['pendiente', 'confirmada'].includes(r.estado)).length };
+    },
+    quitar_dia_sin_cobro({ p_fecha }) {
+      for (const b of db.bloqueos.filter((x) => x.fecha === p_fecha && !x.consultorio_id && String(x.motivo).startsWith('Sin cobro'))) rpcs.borrar_bloqueo({ p_bloqueo_id: b.id });
+      for (const e of db.fijo_excepciones.filter((x) => x.fecha === p_fecha && x.motivo === 'Sin cobro')) {
+        const f = db.fijos.find((x) => x.id === e.fijo_id);
+        f.horas.forEach((h) => { const k = key(f.consultorio_id, p_fecha, h); if (!db.ocupaciones.has(k)) db.ocupaciones.set(k, { fijo_id: f.id }); });
+      }
+      db.fijo_excepciones = db.fijo_excepciones.filter((x) => !(x.fecha === p_fecha && x.motivo === 'Sin cobro'));
+    },
+    dias_sin_cobro() {
+      const fechas = [...new Set([...db.fijo_excepciones.filter((e) => e.motivo === 'Sin cobro').map((e) => e.fecha),
+        ...db.bloqueos.filter((b) => !b.consultorio_id && String(b.motivo).startsWith('Sin cobro')).map((b) => b.fecha)])].sort();
+      return fechas.map((fecha) => ({ fecha, cierre: db.bloqueos.find((b) => b.fecha === fecha && !b.consultorio_id && String(b.motivo).startsWith('Sin cobro'))?.motivo || null,
+        fijos: db.fijo_excepciones.filter((e) => e.fecha === fecha && e.motivo === 'Sin cobro').length }));
+    },
     borrar_bloqueo({ p_bloqueo_id }) {
       for (const [k, o] of db.ocupaciones) if (o.bloqueo_id === p_bloqueo_id) db.ocupaciones.delete(k);
       db.bloqueos = db.bloqueos.filter((b) => b.id !== p_bloqueo_id);
