@@ -1756,7 +1756,7 @@ async function pintarFijos() {
   const grupos = new Map();
   for (const x of f.data) {
     const k = x.profesional_id;
-    if (!grupos.has(k)) grupos.set(k, { id: k, nombre: x.profesionales.nombre, fijos: [] });
+    if (!grupos.has(k)) grupos.set(k, { id: k, nombre: x.profesionales.nombre, whatsapp: x.profesionales.whatsapp, fijos: [] });
     grupos.get(k).fijos.push(x);
   }
   const lista = [...grupos.values()].map((g) => {
@@ -1788,10 +1788,41 @@ async function pintarFijos() {
         <td>${pesos(x.precio_semanal)}${n > 1 ? `<br><small class="suave">Este mes ${pesos(cuentaDe(x.id).debe)}</small>` : ''}</td>
         ${i === 0 ? `<td rowspan="${n}">Total <strong>${pesos(g.debe)}</strong><br>${pillDe(g)}</td>
           <td rowspan="${n}"><small>${g.pagos.length ? pagosTxt(g) : '<span class="suave">Todavía nada</span>'}</small>
-            ${g.falta > 0 ? `<br><button type="button" class="btn btn-acento btn-chico" data-cobrar-prof="${g.id}" style="margin-top:6px">Registrar cobro</button>` : ''}</td>` : ''}</tr>`).join('')}</tbody>`;
+            ${g.falta > 0 ? `<br><button type="button" class="btn btn-acento btn-chico" data-cobrar-prof="${g.id}" style="margin-top:6px">Registrar cobro</button>
+              ${g.whatsapp ? `<a class="btn btn-wa btn-chico" data-wa-prof="${g.id}" target="_blank" rel="noopener" href="${esc(waLink(g.whatsapp, mensajeCobroFijo(g, periodo, cuentaDe)))}" style="margin-top:6px">WhatsApp</a>`
+                : '<br><small class="suave">Sin WhatsApp cargado</small>'}` : ''}</td>` : ''}</tr>`).join('')}</tbody>`;
     }).join('')}</table>`;
-  $$('[data-fijo]', cont).forEach((tr) => (tr.onclick = (e) => { if (e.target.closest('[data-cobrar-prof]')) return; detalleFijo(Number(tr.dataset.fijo), null, false); }));
+  // Mandar el mensaje del mes a todos los que deben, uno por uno
+  const conDeuda = lista.filter((g) => g.falta > 0 && g.whatsapp);
+  if (conDeuda.length) {
+    cont.insertAdjacentHTML('afterbegin', `<p style="margin:0 0 12px"><button type="button" class="btn btn-wa btn-chico" id="wa-todos">Mandar el mensaje del mes a los que deben (${conDeuda.length})</button></p>`);
+    $('#wa-todos').onclick = () => modalMensajesFijos(conDeuda, periodo, cuentaDe);
+  }
+  $$('[data-fijo]', cont).forEach((tr) => (tr.onclick = (e) => { if (e.target.closest('[data-cobrar-prof], [data-wa-prof]')) return; detalleFijo(Number(tr.dataset.fijo), null, false); }));
   $$('[data-cobrar-prof]', cont).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); modalCobroFijos(lista.find((g) => g.id === Number(b.dataset.cobrarProf)), periodo); }));
+}
+
+// Mensaje de WhatsApp con lo que tiene que abonar del mes (cada fijo, semanas y total)
+const MESES_TXT = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function mensajeCobroFijo(g, periodo, cuentaDe) {
+  const mes = MESES_TXT[Number(periodo.slice(5, 7)) - 1];
+  const lineas = g.fijos.map((x) => {
+    const c = cuentaDe(x.id), sem = c.semanas ?? Math.round((c.debe || 0) / (x.precio_semanal || 1));
+    return `• ${DIAS[x.dia_semana]} ${rangos(x.horas)} (${x.consultorios.nombre}): ${sem} ${sem === 1 ? 'semana' : 'semanas'} × ${pesos(x.precio_semanal)} = ${pesos(c.debe)}`;
+  });
+  const alias = st.cfg.alias_transferencia && st.cfg.alias_transferencia !== 'COMPLETAR' ? `\nAlias: ${st.cfg.alias_transferencia}` : '';
+  return [`Hola ${primerNombre(g.nombre)}! Te escribimos de Psico Studios por tu horario fijo de ${mes}:`, '', ...lineas, '',
+    `Total del mes: ${pesos(g.debe)}`,
+    ...(g.pag > 0 ? [`Ya abonaste ${pesos(g.pag)}, te quedan ${pesos(g.falta)}.`] : []),
+    `Se abona del 1 al ${st.cfg.dia_limite_pago_fijo || 10} de cada mes.${alias}`, '', 'Cuando transfieras, mandanos la captura por acá. ¡Gracias!'].join('\n');
+}
+// Lista para mandar el mensaje a todos, uno por uno (WhatsApp abre un chat por vez)
+function modalMensajesFijos(lista, periodo, cuentaDe) {
+  abrirModal(`<h2 id="modal-titulo">Mensajes de cobro · ${esc(MESES_TXT[Number(periodo.slice(5, 7)) - 1])}</h2>
+    <p class="suave chico">Tocá cada uno: se abre WhatsApp con el mensaje escrito y solo tenés que enviarlo. Quedan tildados los que ya abriste.</p>
+    <ul class="datos">${lista.map((g) => `<li><span><strong>${esc(g.nombre)}</strong><br><small class="suave">Falta ${pesos(g.falta)} de ${pesos(g.debe)}</small></span>
+      <a class="btn btn-wa btn-chico" data-wa-uno="${g.id}" target="_blank" rel="noopener" href="${esc(waLink(g.whatsapp, mensajeCobroFijo(g, periodo, cuentaDe)))}">WhatsApp</a></li>`).join('')}</ul>`);
+  $$('[data-wa-uno]').forEach((a) => a.addEventListener('click', () => { a.textContent = '✓ Abierto'; a.classList.remove('btn-wa'); a.classList.add('btn-borde'); }));
 }
 
 // Cobro del mes de un profesional con fijos: puede ser una parte; queda asentado a quién le pagó
