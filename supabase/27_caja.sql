@@ -142,3 +142,77 @@ grant execute on function public.anular_gasto(bigint) to authenticated;
 grant execute on function public.asignar_cobro(bigint, text) to authenticated;
 grant execute on function public.marcar_quien_recibio_pedido(text, bigint) to authenticated;
 grant execute on function public.caja_del_mes(text) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Fijos: el cobro del mes de un profesional (aunque pague en partes)
+-- Reparte el monto entre sus fijos del mes y deja asentado a quién le pagaron.
+-- ---------------------------------------------------------------------
+insert into public.config (clave, valor, descripcion)
+values ('dia_limite_pago_fijo', '10', 'Hasta qué día del mes se paga el horario fijo (después figura atrasado)')
+on conflict (clave) do nothing;
+
+create or replace function public.registrar_cobro_fijos(p_profesional_id bigint, p_periodo text, p_monto integer, p_medio text, p_recibio text)
+returns integer
+language plpgsql security definer set search_path = public as $$
+declare
+  v_quien text;
+  v_resto integer := p_monto;
+  v_parte integer;
+  v_falta integer;
+  v_pago bigint;
+  v_n integer := 0;
+  f record;
+begin
+  perform public.exigir_equipo();
+  v_quien := public.cobrador_valido(p_recibio);
+  if coalesce(p_monto, 0) <= 0 then raise exception 'MONTO_INVALIDO' using hint = 'El monto tiene que ser mayor a cero'; end if;
+  for f in select id from public.fijos
+           where profesional_id = p_profesional_id and estado in ('activo', 'baja') order by dia_semana, id loop
+    exit when v_resto <= 0;
+    if (public.cuenta_fijo_mes(f.id, p_periodo)->>'semanas')::integer = 0 then continue; end if;
+    v_falta := (public.cuenta_fijo_mes(f.id, p_periodo)->>'falta')::integer;
+    continue when v_falta <= 0;
+    v_parte := least(v_resto, v_falta);
+    v_pago := public.registrar_pago(v_parte, coalesce(p_medio, 'transferencia'), null, f.id, p_periodo);
+    update public.pagos set recibio = v_quien where id = v_pago;
+    v_resto := v_resto - v_parte;
+    v_n := v_n + 1;
+  end loop;
+  if v_n = 0 then raise exception 'YA_PAGO' using hint = format('No le queda nada por pagar de %s', p_periodo); end if;
+  if v_resto > 0 then
+    raise exception 'PAGO_EXCEDE' using hint = format('Se están cargando $%s de más para %s', v_resto, p_periodo);
+  end if;
+  return v_n;
+end $$;
+revoke execute on function public.registrar_cobro_fijos(bigint, text, integer, text, text) from public, anon;
+grant execute on function public.registrar_cobro_fijos(bigint, text, integer, text, text) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Lo del mes: facturado (lo que se usa/reserva) contra lo cobrado (lo que
+-- el equipo marcó como pagado). Así el panel no muestra un número inflado.
+-- ---------------------------------------------------------------------
+create or replace function public.facturado_del_mes(p_periodo text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_ini date;
+  v_fin date;
+begin
+  perform public.exigir_equipo();
+  if p_periodo is null or p_periodo !~ '^[0-9]{4}-(0[1-9]|1[0-2])$' then
+    raise exception 'FALTA_PERIODO' using hint = 'El mes tiene que ser del tipo AAAA-MM';
+  end if;
+  v_ini := to_date(p_periodo || '-01', 'YYYY-MM-DD');
+  v_fin := (v_ini + interval '1 month - 1 day')::date;
+  return (
+    with rs as (select id, precio_total from public.reservas
+                where fecha between v_ini and v_fin and estado in ('pendiente', 'confirmada')),
+    fs as (select id, public.cuenta_fijo_mes(id, p_periodo) as c from public.fijos
+           where estado in ('activo', 'baja') and desde <= v_fin and (hasta is null or hasta >= v_ini))
+    select jsonb_build_object(
+      'horas_facturado', (select coalesce(sum(precio_total), 0) from rs),
+      'horas_cobrado', (select coalesce(sum(monto), 0) from public.pagos where not anulado and reserva_id in (select id from rs)),
+      'fijos_facturado', (select coalesce(sum((c->>'debe')::int), 0) from fs),
+      'fijos_cobrado', (select coalesce(sum((c->>'pagado')::int), 0) from fs)));
+end $$;
+revoke execute on function public.facturado_del_mes(text) from public, anon;
+grant execute on function public.facturado_del_mes(text) to authenticated;

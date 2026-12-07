@@ -51,5 +51,23 @@ select public.caja_del_mes(:'mes') as c3 \gset
 select pg_temp.ok((:'c3'::jsonb->>'total_gastos')::int = (:'c2'::jsonb->>'total_gastos')::int - 200000, 'un gasto anulado deja de sumar');
 select pg_temp.ok((:'c3'::jsonb->'conceptos') ? 'Edesur', 'los conceptos ya usados quedan para elegir');
 reset role;
+
+-- Fijos: cobro del mes en partes, con a quién le pagaron
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'id_equipo', false);
+select public.cargar_fijo('Fija Partes', '1179660002', 6::smallint, extract(isodow from pg_temp.dia_cj(1))::smallint, array[11]::smallint[], pg_temp.dia_cj(1)) as fj \gset
+select profesional_id as prof_fj, to_char(desde, 'YYYY-MM') as mes_fj from public.fijos where id = :fj \gset
+select (public.panel_cuenta_fijo(:fj, :'mes_fj')->>'debe')::int as debe_fj \gset
+select public.registrar_cobro_fijos(:prof_fj, :'mes_fj', 1000, 'transferencia', 'Silvia');
+select pg_temp.ok((select recibio = 'Silvia' and monto = 1000 and periodo = :'mes_fj' from public.pagos where fijo_id = :fj order by id desc limit 1),
+                  'un fijo puede pagar una parte del mes y queda a quién le pagó');
+select public.facturado_del_mes(:'mes_fj') as fm \gset
+select pg_temp.ok((:'fm'::jsonb->>'fijos_facturado')::int >= :debe_fj and (:'fm'::jsonb->>'fijos_cobrado')::int >= 1000,
+                  'lo facturado del mes y lo cobrado van por separado');
+select pg_temp.espera_error(format($$ select public.registrar_cobro_fijos(%s, %L, %s, 'transferencia', 'Nico') $$, :prof_fj, :'mes_fj', :debe_fj), 'PAGO_EXCEDE');
+select public.registrar_cobro_fijos(:prof_fj, :'mes_fj', :debe_fj - 1000, 'efectivo', 'Nico');
+select pg_temp.ok((select falta = 0 from (select (public.panel_cuenta_fijo(:fj, :'mes_fj')->>'falta')::int as falta) x), '…y con el resto queda pago el mes');
+select pg_temp.espera_error(format($$ select public.registrar_cobro_fijos(%s, %L, 100, 'transferencia', 'Nico') $$, :prof_fj, :'mes_fj'), 'YA_PAGO');
+reset role;
 \o
 \echo 'PRUEBAS DE CAJA PASARON'

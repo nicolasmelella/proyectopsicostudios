@@ -982,6 +982,30 @@ export function crearClienteDemo() {
       const ps = db.pagos.filter((p) => !p.anulado && !p.recibio && (ids.has(p.reserva_id) || fids.has(p.fijo_id)));
       ps.forEach((p) => { p.recibio = p_recibio; }); return ps.length;
     },
+    registrar_cobro_fijos({ p_profesional_id, p_periodo, p_monto, p_medio, p_recibio }) {
+      let resto = p_monto, n = 0;
+      for (const f of db.fijos.filter((x) => x.profesional_id === p_profesional_id && x.estado === 'activo')) {
+        if (resto <= 0) break;
+        const cta = rpcs.fijos_del_mes({ p_periodo }).find((x) => x.fijo_id === f.id);
+        const falta = Math.max(0, (cta?.debe || 0) - (cta?.pagado || 0));
+        if (!falta) continue;
+        const parte = Math.min(resto, falta);
+        const id = rpcs.registrar_pago({ p_monto: parte, p_medio, p_fijo_id: f.id, p_periodo });
+        db.pagos.find((p) => p.id === id).recibio = p_recibio;
+        resto -= parte; n++;
+      }
+      if (!n) return err('YA_PAGO', 'No le queda nada por pagar');
+      if (resto > 0) return err('PAGO_EXCEDE', `Se están cargando $${resto} de más`);
+      return n;
+    },
+    facturado_del_mes({ p_periodo }) {
+      const rs = db.reservas.filter((r) => String(r.fecha).slice(0, 7) === p_periodo && ['pendiente', 'confirmada'].includes(r.estado));
+      const ids = new Set(rs.map((r) => r.id));
+      const fm = rpcs.fijos_del_mes({ p_periodo });
+      return { horas_facturado: rs.reduce((t, r) => t + r.precio_total, 0),
+        horas_cobrado: db.pagos.filter((p) => !p.anulado && ids.has(p.reserva_id)).reduce((t, p) => t + p.monto, 0),
+        fijos_facturado: fm.reduce((t, x) => t + (x.debe || 0), 0), fijos_cobrado: fm.reduce((t, x) => t + (x.pagado || 0), 0) };
+    },
     caja_del_mes({ p_periodo }) {
       const quienes = String(db.config.find((c) => c.clave === 'quienes_cobran')?.valor || '').split(',').map((x) => x.trim()).filter(Boolean);
       const nombreDe = (p) => { const r = db.reservas.find((x) => x.id === p.reserva_id), f = db.fijos.find((x) => x.id === p.fijo_id);
