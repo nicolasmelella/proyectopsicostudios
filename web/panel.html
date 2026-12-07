@@ -39,6 +39,9 @@
     .tabs button.alerta[aria-selected="true"] { border-bottom-color: #fff; }
     .subtabs { display: flex; gap: 6px; margin: 0 0 16px; padding: 4px; background: #e9edf4; border-radius: 12px; width: fit-content; max-width: 100%; overflow-x: auto; }
     .subtabs button { font: 600 .95rem var(--font-titulos); border: 0; background: transparent; color: var(--azul); padding: .55em 1em; border-radius: 9px; cursor: pointer; white-space: nowrap; min-height: 40px; }
+    .fila-sub { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 16px; }
+    .fila-sub .subtabs { margin: 0; }
+    .acciones-agenda { display: flex; gap: 8px; flex-wrap: wrap; }
     .subtabs button[aria-selected="true"] { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
     .badge { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--rosa);
              color: var(--azul); font-weight: 700; font-size: .75rem; line-height: 20px; text-align: center; margin-left: 4px; }
@@ -478,8 +481,15 @@
       <!-- Solapas de cada sección (las que tienen más de una vista) -->
       <nav class="subtabs oculto" data-de="inicio" role="tablist" aria-label="Inicio">
         <button role="tab" data-tab="inicio">Resumen</button><button role="tab" data-tab="numeros">Números</button></nav>
-      <nav class="subtabs oculto" data-de="agenda" role="tablist" aria-label="Agenda">
-        <button role="tab" data-tab="semana">Semana</button><button role="tab" data-tab="agenda">Día</button></nav>
+      <div class="fila-sub oculto" data-de="agenda">
+        <nav class="subtabs" role="tablist" aria-label="Agenda">
+          <button role="tab" data-tab="semana">Semana</button><button role="tab" data-tab="agenda">Día</button></nav>
+        <div class="acciones-agenda">
+          <button class="btn btn-primario btn-chico" id="btn-nueva-reserva">+ Reserva</button>
+          <button class="btn btn-borde btn-chico" id="btn-nuevo-fijo">+ Fijo</button>
+          <button class="btn btn-borde btn-chico" id="btn-bloquear">Bloquear horario</button>
+        </div>
+      </div>
       <nav class="subtabs oculto" data-de="cobros" role="tablist" aria-label="Cobros">
         <button role="tab" data-tab="caja">Caja del mes</button><button role="tab" data-tab="fijos">Fijos</button></nav>
       <nav class="subtabs oculto" data-de="ajustes" role="tablist" aria-label="Ajustes">
@@ -589,11 +599,6 @@
           <button class="btn btn-borde btn-chico" id="ag-sig" aria-label="Día siguiente">▶</button>
           <span class="fecha-actual" id="ag-fecha"></span>
           <input type="date" id="ag-elegir" aria-label="Ir a fecha">
-          <div class="der">
-            <button class="btn btn-primario btn-chico" id="btn-nueva-reserva">+ Reserva</button>
-            <button class="btn btn-borde btn-chico" id="btn-nuevo-fijo">+ Fijo</button>
-            <button class="btn btn-borde btn-chico" id="btn-bloquear">Bloquear horario</button>
-          </div>
         </div>
         <div class="grilla-wrap"><div id="grilla"><div class="cargando" style="padding:1em">Cargando agenda…</div></div></div>
         <div class="leyenda-ag">
@@ -654,6 +659,9 @@
       <section data-vista="profesionales" class="oculto">
         <div class="barra-herr">
           <input type="search" id="buscar-prof" placeholder="Buscar por nombre o WhatsApp…" style="max-width:360px">
+          <select id="orden-prof" aria-label="Ordenar" style="max-width:240px">
+            <option value="mes">Más horas este mes</option><option value="total">Más horas en total</option>
+            <option value="ultima">Vino hace más tiempo</option><option value="nombre">Por nombre</option></select>
           <span class="suave chico" id="cant-prof"></span>
         </div>
         <div style="overflow-x:auto"><div id="lista-prof"></div></div>

@@ -299,7 +299,7 @@ function irA(tab) {
   const g = grupoDe(tab);
   ultimaVista[g] = tab;
   $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.grupo === g));
-  $$('.subtabs').forEach((n) => n.classList.toggle('oculto', n.dataset.de !== g));
+  $$('[data-de]').forEach((n) => n.classList.toggle('oculto', n.dataset.de !== g));
   $$('.subtabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
   $$('[data-vista]').forEach((s) => s.classList.toggle('oculto', s.dataset.vista !== tab));
   ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, numeros: pintarNumeros, caja: pintarCaja, agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
@@ -1741,30 +1741,106 @@ function modalCobroFijos(g, periodo) {
 
 // ================================================================ PROFESIONALES
 let profesionalesCompletos = [];
+// Historial de cada profesional: horas y plata de lo que alquiló (reservas vigentes, sin canceladas ni vencidas)
+let historialProf = new Map();   // profesional_id → { horas, monto, n, horasMes, primera, ultima, proxima, porMes: Map, reservas: [] }
+let fijosProf = new Map();       // profesional_id → [fijos activos]
 async function pintarProfesionales() {
   const cont = $('#lista-prof');
-  cont.innerHTML = '<div class="cargando">Cargando…</div>';
-  const { data, error } = await sb.from('profesionales').select('*').order('nombre');
-  if (error) return errorEn(null, error);
-  profesionalesCompletos = data;
-  filtrarProfesionales();
+  cont.innerHTML = '<div class="cargando">Cargando historial…</div>';
+  try {
+    const [{ data, error }, reservas, { data: fijos }, { data: excepciones }] = await Promise.all([
+      sb.from('profesionales').select('*').order('nombre'),
+      leerTodo('reservas', 'id, profesional_id, consultorio_id, fecha, horas, precio_total, estado, tipo_excel'),
+      sb.from('fijos').select('id, profesional_id, dia_semana, horas, consultorio_id, precio_semanal, desde, hasta, estado').in('estado', ['activo', 'baja']),
+      sb.from('fijo_excepciones').select('fijo_id, fecha'),
+    ]);
+    if (error) throw error;
+    profesionalesCompletos = data;
+    const hoy = hoyAR(), mes = hoy.slice(0, 7);
+    historialProf = new Map();
+    const de = (id) => { if (!historialProf.has(id)) historialProf.set(id, { horas: 0, monto: 0, n: 0, horasMes: 0, horasFijo: 0, primera: null, ultima: null, proxima: null, porMes: new Map(), reservas: [] }); return historialProf.get(id); };
+    // Suma un turno (reserva o semana de fijo) al historial
+    const sumar = (h, fecha, n, monto, esFijo) => {
+      if (fecha > hoy) { if (!h.proxima || fecha < h.proxima) h.proxima = fecha; }
+      else { h.horas += n; h.monto += monto; h.n++; if (esFijo) h.horasFijo += n; if (!h.ultima || fecha > h.ultima) h.ultima = fecha; }
+      if (!h.primera || fecha < h.primera) h.primera = fecha;
+      if (fecha.slice(0, 7) === mes) h.horasMes += n;
+      const pm = h.porMes.get(fecha.slice(0, 7)) || { horas: 0, fijo: 0, monto: 0, n: 0 };
+      pm.horas += n; pm.monto += monto; pm.n++; if (esFijo) pm.fijo += n; h.porMes.set(fecha.slice(0, 7), pm);
+    };
+    const ultimoFijoExcel = new Map();   // hasta dónde el Excel ya traía las semanas de fijo de cada uno
+    for (const r of reservas) {
+      if (!['confirmada', 'pendiente'].includes(r.estado)) continue;
+      const h = de(r.profesional_id);
+      h.reservas.push(r);
+      sumar(h, r.fecha, (r.horas || []).length, r.precio_total || 0, r.tipo_excel === 'fijo');
+      if (r.tipo_excel === 'fijo' && r.fecha > (ultimoFijoExcel.get(r.profesional_id) || '')) ultimoFijoExcel.set(r.profesional_id, r.fecha);
+    }
+    // Semanas de los fijos cargados en el sistema (sin repetir las que ya venían del Excel, ni las semanas liberadas)
+    const libres = new Set((excepciones || []).map((e) => `${e.fijo_id}|${e.fecha}`));
+    const finVentana = sumarDias(hoy, 60);
+    for (const f of fijos || []) {
+      const h = de(f.profesional_id);
+      const tope = ultimoFijoExcel.get(f.profesional_id);
+      let d = tope && tope >= f.desde ? sumarDias(tope, 1) : f.desde;
+      while (diaSemana(d) !== f.dia_semana) d = sumarDias(d, 1);
+      const fin = f.hasta && f.hasta < finVentana ? f.hasta : finVentana;
+      for (; d <= fin; d = sumarDias(d, 7)) if (!libres.has(`${f.id}|${d}`)) sumar(h, d, f.horas.length, f.precio_semanal, true);
+    }
+    fijosProf = new Map();
+    for (const f of (fijos || []).filter((x) => x.estado === 'activo')) { if (!fijosProf.has(f.profesional_id)) fijosProf.set(f.profesional_id, []); fijosProf.get(f.profesional_id).push(f); }
+    filtrarProfesionales();
+  } catch (err) { cont.innerHTML = ''; errorEn(null, err); }
 }
+const VACIO = { horas: 0, monto: 0, n: 0, horasMes: 0, horasFijo: 0, primera: null, ultima: null, proxima: null, porMes: new Map(), reservas: [] };
+const consDeId = (id) => { const c = st.consultorios.find((x) => x.id === id); return c ? consCorto(c) : ''; };
+const fijoTxt = (f) => `${DIAS_CORTOS[f.dia_semana]} ${rangos(f.horas)} · ${consDeId(f.consultorio_id)}`;
 function filtrarProfesionales() {
-  const q = $('#buscar-prof').value.trim().toLowerCase();
-  const lista = profesionalesCompletos.filter((p) => !q || p.nombre.toLowerCase().includes(q) || (p.email || '').toLowerCase().includes(q) || p.whatsapp.includes(q.replace(/\D/g, '') || '§'));
+  const q = $('#buscar-prof').value.trim().toLowerCase(), orden = $('#orden-prof').value;
+  const H = (p) => historialProf.get(p.id) || VACIO;
+  const lista = profesionalesCompletos.filter((p) => !q || p.nombre.toLowerCase().includes(q) || (p.email || '').toLowerCase().includes(q) || p.whatsapp.includes(q.replace(/\D/g, '') || '§'))
+    .sort((a, b) => orden === 'nombre' ? a.nombre.localeCompare(b.nombre, 'es')
+      : orden === 'total' ? H(b).horas - H(a).horas
+      : orden === 'ultima' ? String(H(a).ultima || '9999').localeCompare(String(H(b).ultima || '9999'))
+      : (H(b).horasMes + (fijosProf.has(b.id) ? 1000 : 0)) - (H(a).horasMes + (fijosProf.has(a.id) ? 1000 : 0)) || H(b).horas - H(a).horas);
   $('#cant-prof').textContent = `${lista.length} de ${profesionalesCompletos.length}`;
-  $('#lista-prof').innerHTML = `<table class="tabla"><thead><tr><th>Nombre</th><th>WhatsApp</th><th>Mail</th><th>Profesión</th><th>Origen</th></tr></thead><tbody>
-    ${lista.map((p) => `<tr class="click" data-prof="${p.id}"><td><strong>${esc(p.nombre)}</strong></td><td>${esc(p.whatsapp)}</td>
-      <td>${esc(p.email || '—')}</td><td>${esc(p.profesion || '—')}</td><td>${esc(p.origen || '—')}</td></tr>`).join('')}</tbody></table>`;
+  $('#lista-prof').innerHTML = `<table class="tabla"><thead><tr><th>Profesional</th><th>Fijo</th><th>Este mes</th><th>Acumulado</th><th>Última vez</th><th>Próxima</th></tr></thead><tbody>
+    ${lista.map((p) => { const h = H(p), fs = fijosProf.get(p.id) || [];
+      return `<tr class="click" data-prof="${p.id}"><td><strong>${esc(p.nombre)}</strong><br><small class="suave">${esc(p.whatsapp)}${p.profesion ? ' · ' + esc(p.profesion) : ''}</small></td>
+        <td>${fs.length ? fs.map((f) => `<span class="pill pill-ok" style="margin:1px 0;display:inline-block">${esc(fijoTxt(f))}</span>`).join('<br>') : '<span class="suave">—</span>'}</td>
+        <td>${h.horasMes ? `<strong>${h.horasMes} h</strong>` : '<span class="suave">—</span>'}</td>
+        <td>${h.horas ? `${h.horas.toLocaleString('es-AR')} h · ${pesos(h.monto)}<br><small class="suave">${h.horasFijo ? `${h.horasFijo.toLocaleString('es-AR')} h de fijo · ` : ''}desde ${esc(fechaCorta(h.primera))}</small>` : '<span class="suave">Sin historial</span>'}</td>
+        <td>${h.ultima ? esc(fechaCorta(h.ultima)) : '—'}</td><td>${h.proxima ? esc(fechaCorta(h.proxima)) : '—'}</td></tr>`; }).join('')}</tbody></table>`;
   $$('[data-prof]').forEach((tr) => (tr.onclick = () => editarProfesional(Number(tr.dataset.prof))));
 }
 $('#buscar-prof').oninput = filtrarProfesionales;
+$('#orden-prof').onchange = filtrarProfesionales;
+
+// Ficha del profesional: resumen, desglose por mes y sus reservas
+function historialHtml(id) {
+  const h = historialProf.get(id) || VACIO, fs = fijosProf.get(id) || [];
+  const meses = [...h.porMes.entries()].sort(([a], [b]) => (a < b ? 1 : -1)).slice(0, 12);
+  const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const proximas = h.reservas.filter((r) => r.fecha >= hoyAR()).sort((a, b) => (a.fecha < b.fecha ? -1 : 1)).slice(0, 8);
+  const ultimas = h.reservas.filter((r) => r.fecha < hoyAR()).sort((a, b) => (a.fecha < b.fecha ? 1 : -1)).slice(0, 10);
+  const fila = (r) => `<li><span>${esc(fechaCorta(r.fecha))} · ${esc(rangos(r.horas))} · ${esc(consDeId(r.consultorio_id))}</span><span>${pesos(r.precio_total)}${r.estado === 'pendiente' ? ' <small class="suave">(sin pagar)</small>' : ''}</span></li>`;
+  return `<div class="kpis" style="margin:6px 0 12px">
+      <div class="kpi"><div class="t">Acumulado</div><div class="v">${h.horas.toLocaleString('es-AR')} h</div><div class="d">${pesos(h.monto)} · ${h.horasFijo.toLocaleString('es-AR')} h de fijo y ${(h.horas - h.horasFijo).toLocaleString('es-AR')} h sueltas</div></div>
+      <div class="kpi"><div class="t">Este mes</div><div class="v">${h.horasMes} h</div><div class="d">${h.ultima ? 'Última vez: ' + esc(fechaCorta(h.ultima)) : 'Todavía no vino'}</div></div>
+      <div class="kpi"><div class="t">Cliente desde</div><div class="v" style="font-size:1.3rem">${h.primera ? esc(fechaCorta(h.primera)) : '—'}</div><div class="d">${fs.length ? 'Fijo: ' + fs.map((f) => esc(fijoTxt(f))).join(' · ') : 'Sin horario fijo'}</div></div></div>
+    ${meses.length ? `<h3 style="margin:8px 0 6px">Por mes</h3><table class="tabla"><thead><tr><th>Mes</th><th>Horas</th><th>De fijo</th><th>Sueltas</th><th>Valor</th></tr></thead><tbody>
+      ${meses.map(([m, x]) => `<tr><td>${MES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}${m > hoyAR().slice(0, 7) ? ' <small class="suave">(reservado)</small>' : ''}</td><td><strong>${x.horas}</strong></td><td>${x.fijo}</td><td>${x.horas - x.fijo}</td><td>${pesos(x.monto)}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${proximas.length ? `<h3 style="margin:14px 0 6px">Próximas</h3><ul class="datos">${proximas.map(fila).join('')}</ul>` : ''}
+    ${ultimas.length ? `<h3 style="margin:14px 0 6px">Últimas</h3><ul class="datos">${ultimas.map(fila).join('')}</ul>` : ''}
+    <h3 style="margin:18px 0 6px">Datos</h3>`;
+}
 
 function editarProfesional(id) {
   const p = profesionalesCompletos.find((x) => x.id === id);
   const ORIGENES = ['Meta Ads', 'Google', 'Recomendación', 'Universidad', 'Web', 'Carga manual', 'Otro'];
   abrirModal(`
     <h2 id="modal-titulo">${esc(p.nombre)}</h2>
+    ${historialHtml(id)}
     <form id="form-prof">
       <div class="campo"><label for="e-nombre">Nombre</label><input id="e-nombre" value="${esc(p.nombre)}" required></div>
       <div class="fila2">
