@@ -337,6 +337,7 @@ $('#ag-elegir').onchange = (e) => { if (e.target.value) { st.fecha = e.target.va
 $('#btn-nueva-reserva').onclick = () => modalNuevaReserva({});
 $('#btn-nuevo-fijo').onclick = () => modalNuevoFijo({});
 $('#btn-bloquear').onclick = () => modalBloqueo();
+$('#btn-sin-cobro').onclick = () => modalDiasSinCobro();
 
 let filasAgenda = [];
 
@@ -1291,6 +1292,47 @@ function modalCorregirFijo(f) {
 }
 
 function modalNuevoFijo() { modalNuevaReserva({ modo: 'fijo' }); }
+
+// Fechas especiales (24, 25, 31, 1/1): los fijos no pagan esa semana y siguen siendo fijos.
+// Los feriados comunes se cobran igual: para esos no hay que cargar nada.
+async function modalDiasSinCobro() {
+  const { data: dias, error } = await sb.rpc('dias_sin_cobro');
+  if (error) return errorEn(null, error);
+  const anio = Number(hoyAR().slice(0, 4)), mesHoy = Number(hoyAR().slice(5, 7));
+  const fiestas = [[`${anio}-12-24`, 'Nochebuena'], [`${anio}-12-25`, 'Navidad'], [`${anio}-12-31`, 'Fin de año'], [`${anio + 1}-01-01`, 'Año nuevo']]
+    .filter(([f]) => f >= hoyAR() || mesHoy === 12);
+  abrirModal(`
+    <h2 id="modal-titulo">Días sin cobro para los fijos</h2>
+    <p class="suave chico">Para fechas especiales como el 24, 25, 31 y 1/1: ese día los fijos <strong>no pagan esa semana</strong> (la cuenta del mes se descuenta sola) y siguen siendo fijos.
+      Los feriados comunes se cobran igual: para esos no hay que cargar nada.</p>
+    ${dias.length ? `<h3 style="margin:10px 0 6px">Cargados</h3><ul class="datos">${dias.map((d) => `<li><span><strong>${esc(DIAS[diaSemana(d.fecha)])} ${esc(fechaCorta(d.fecha))}</strong>
+        ${d.cierre ? ` · ${esc(d.cierre.replace(/^Sin cobro:?\s*/, '') || 'cerrado')} · <small>cerrado</small>` : ' · <small>abierto</small>'} · ${d.fijos} ${d.fijos === 1 ? 'fijo' : 'fijos'} sin cobro</span>
+        <button type="button" class="btn btn-borde btn-chico" data-quitar-sc="${d.fecha}">Quitar</button></li>`).join('')}</ul>` : ''}
+    <form id="form-sc" style="margin-top:12px">
+      <div class="campo"><label>Fiestas</label><div class="grupo-grande">${fiestas.map(([f, n]) => `<button type="button" class="chip" data-fiesta="${f}" data-nombre="${n}">${n} ${fechaCorta(f)}</button>`).join('')}</div></div>
+      <div class="fila2">
+        <div class="campo"><label for="sc-fecha">Día</label><input id="sc-fecha" type="date" required></div>
+        <div class="campo"><label for="sc-motivo">Motivo</label><input id="sc-motivo" maxlength="60" placeholder="Ej: Navidad"></div>
+      </div>
+      <label style="display:flex;gap:.6em;align-items:center;font-weight:500;margin:6px 0 12px"><input type="checkbox" id="sc-cerrar" checked style="width:22px;min-height:22px"> El consultorio cierra ese día (nadie puede reservar)</label>
+      <div id="sc-error" class="aviso aviso-error oculto" role="alert"></div>
+      <button class="btn btn-acento btn-bloque" id="sc-ok">Marcar sin cobro</button>
+    </form>`);
+  $$('[data-fiesta]').forEach((b) => (b.onclick = () => { $('#sc-fecha').value = b.dataset.fiesta; $('#sc-motivo').value = b.dataset.nombre; }));
+  $$('[data-quitar-sc]').forEach((b) => (b.onclick = async () => {
+    if (await preguntar({ titulo: `¿Quitar el ${fechaCorta(b.dataset.quitarSc)} sin cobro?`, texto: 'Los fijos de ese día vuelven a tener su horario y a pagarlo.', aceptar: 'Quitar' }) === null) return;
+    try { await llamar('quitar_dia_sin_cobro', { p_fecha: b.dataset.quitarSc }, 'Listo, se cobra de nuevo'); modalDiasSinCobro(); refrescar(); } catch (err) { errorEn($('#sc-error'), err); }
+  }));
+  $('#form-sc').onsubmit = async (e) => {
+    e.preventDefault();
+    const b = $('#sc-ok'); b.disabled = true;
+    try {
+      const r = await llamar('marcar_dia_sin_cobro', { p_fecha: $('#sc-fecha').value, p_motivo: $('#sc-motivo').value.trim() || null, p_cerrar: $('#sc-cerrar').checked });
+      toast(`${fechaCorta($('#sc-fecha').value)} sin cobro: ${r.fijos} ${r.fijos === 1 ? 'fijo no paga' : 'fijos no pagan'} esa semana${r.reservas_sueltas ? ` · ojo: hay ${r.reservas_sueltas} reservas sueltas ese día` : ''}`);
+      modalDiasSinCobro(); refrescar();
+    } catch (err) { b.disabled = false; errorEn($('#sc-error'), err); }
+  };
+}
 
 function modalBloqueo() {
   const hs = horasDelDia();
