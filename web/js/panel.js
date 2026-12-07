@@ -489,11 +489,11 @@ async function pintarSemana() {
   $$('[data-anotar]', cont).forEach((b) => (b.onclick = () => {
     if (arrastre.recien) { arrastre.recien = false; return; }
     const [d, c, h] = b.dataset.anotar.split('|');
-    modalAnotar({ fecha: d, consultorio: Number(c), hora: Number(h) });
+    modalNuevaReserva({ fecha: d, consultorio: Number(c), horas: [Number(h)] });
   }));
   $$('[data-ver]', cont).forEach((b) => (b.onclick = () => {
     const f = mapa.get(b.dataset.ver);
-    if (f.tipo === 'liberado') return modalAnotar({ fecha: f.fecha, consultorio: f.consultorio_id, hora: f.hora, liberado: f });
+    if (f.tipo === 'liberado') return modalNuevaReserva({ fecha: f.fecha, consultorio: f.consultorio_id, horas: [f.hora], liberado: f });
     abrirDetalle(f);
   }));
   // Llevar la vista al día de hoy
@@ -825,7 +825,7 @@ document.addEventListener('pointerup', () => {
   setTimeout(() => { arrastre.recien = false; }, 400);
   const hs = r.map((b) => Number(b.dataset.anotar.split('|')[2])).sort((a, b) => a - b);
   const [d, c] = r[0].dataset.anotar.split('|');
-  modalAnotar({ fecha: d, consultorio: Number(c), hora: hs[0], horas: hs.length });
+  modalNuevaReserva({ fecha: d, consultorio: Number(c), horas: hs });
 });
 
 // ---------- Notas de la semana ----------
@@ -851,133 +851,8 @@ $('#form-nota').onsubmit = async (e) => {
   } catch (err) { errorEn(null, err); }
 };
 
-// ---------- Anotar (lo que piden por WhatsApp) ----------
-const normal = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-
-function modalAnotar({ fecha, consultorio, hora, liberado, horas: horasIniciales = 1 }) {
-  const c = st.consultorios.find((x) => x.id === consultorio);
-  const cierre = Number(st.cfg.hora_cierre || 21);
-  const libreEn = (h) => h < cierre && (!datosSemana.mapa.get(`${fecha}|${consultorio}|${h}`) || datosSemana.mapa.get(`${fecha}|${consultorio}|${h}`).tipo === 'liberado');
-  const maxHoras = (() => { let n = 0; while (n < 13 && libreEn(hora + n)) n++; return n; })();
-  const opcionesHoras = [...new Set([1, 2, 3, 4, horasIniciales])].sort((a, b) => a - b);
-  const nombres = [...new Set(st.profesionales.map((p) => p.nombre))];
-  abrirModal(`
-    <h2 id="modal-titulo">Anotar</h2>
-    <p class="contexto">${DIAS[diaSemana(fecha)]} ${fechaCorta(fecha)} · ${esc(c?.nombre || '')} · desde las ${hora} hs</p>
-    ${liberado ? `<p class="aviso aviso-info chico">Este horario es del fijo de <strong>${esc(liberado.nombre)}</strong>, que esta semana no viene${liberado.detalle ? ` (${esc(liberado.detalle)})` : ''}. Podés anotar a otra persona.</p>` : ''}
-    <form id="form-anotar" autocomplete="off">
-      <div class="campo">
-        <label for="a-nombre">¿Quién?</label>
-        <input id="a-nombre" list="dl-nombres" placeholder="Escribí el nombre" required>
-        <datalist id="dl-nombres">${nombres.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
-        <div class="ayuda" id="a-quien">Si ya vino antes, aparece solo mientras escribís.</div>
-      </div>
-      <div class="campo oculto" id="a-wa-campo">
-        <label for="a-wa">Su WhatsApp</label>
-        <input id="a-wa" inputmode="tel" placeholder="Ej: 11 2345 6789">
-        <div class="ayuda" id="a-wa-ayuda">Es alguien nuevo: con el WhatsApp queda guardado para la próxima.</div>
-      </div>
-      <div class="campo">
-        <label>¿Cuántas horas?</label>
-        <div class="grupo-grande" id="a-horas">${opcionesHoras.map((n) => `<button type="button" class="chip" data-n="${n}" aria-pressed="${n === horasIniciales}" ${n > maxHoras ? 'disabled title="Esas horas ya están ocupadas o es la hora de cierre"' : ''}>${n}</button>`).join('')}</div>
-        <div class="ayuda" id="a-rango"></div>
-      </div>
-      <div class="campo">
-        <label>¿Pagó?</label>
-        <div class="grupo-grande" id="a-pago">
-          <button type="button" class="chip" data-pago="nada" aria-pressed="true">Todavía no</button>
-          <button type="button" class="chip" data-pago="sena" aria-pressed="false">La seña<small id="a-sena"></small></button>
-          <button type="button" class="chip" data-pago="todo" aria-pressed="false">Todo<small id="a-todo"></small></button>
-        </div>
-      </div>
-      <div class="oculto" id="a-medio-campo">
-        ${campoRecibio('a-recibio')}
-        <div class="campo"><label for="a-medio">¿Cómo pagó?</label><select id="a-medio">${medioOpts('transferencia')}</select></div>
-      </div>
-      <div class="campo"><label for="a-coment">Comentario (opcional)</label>
-        <textarea id="a-coment" rows="2" maxlength="1000" placeholder="Algo a tener en cuenta (ej: necesita camilla)"></textarea></div>
-      <div id="a-error" class="aviso aviso-error oculto" role="alert"></div>
-      <button class="btn btn-acento btn-bloque" id="a-guardar" style="min-height:56px;font-size:1.1rem">Anotar</button>
-    </form>`);
-
-  let horasN = Math.min(horasIniciales, Math.max(maxHoras, 1)), pago = 'nada', persona = null;
-  const total = () => { let t = 0; for (let i = 0; i < horasN; i++) t += precioSuelta(fecha, hora + i); return t; };
-  const actualizar = () => {
-    $('#a-rango').textContent = `De ${hora} a ${hora + horasN} hs · Total ${pesos(total())}`;
-    $('#a-sena').textContent = pesos(sena(total()));
-    $('#a-pago [data-pago="sena"]').classList.toggle('oculto', sena(total()) >= total());
-    $('#a-todo').textContent = pesos(total());
-    $('#a-medio-campo').classList.toggle('oculto', pago === 'nada');
-  };
-  const buscarPersona = () => {
-    const q = normal($('#a-nombre').value);
-    const coinciden = q.length >= 2 ? st.profesionales.filter((p) => normal(p.nombre) === q) : [];
-    persona = coinciden.length === 1 ? coinciden[0] : null;
-    const nuevo = q.length >= 2 && (!persona || !persona.whatsapp);
-    $('#a-wa-campo').classList.toggle('oculto', !nuevo);
-    $('#a-wa').required = nuevo;
-    $('#a-wa-ayuda').textContent = coinciden.length > 1 ? `Hay ${coinciden.length} personas con ese nombre: anotá su WhatsApp para saber cuál es.`
-      : persona ? 'Todavía no tenemos su WhatsApp: anotalo una vez y queda guardado.'
-      : 'Es alguien nuevo: con el WhatsApp queda guardado para la próxima.';
-    $('#a-quien').innerHTML = persona ? `<span class="quien-ok">✓ ${esc(persona.nombre)}</span>${persona.whatsapp ? ' · WhatsApp ' + esc(persona.whatsapp) : ''}`
-      : nuevo ? 'No está en la lista: es alguien nuevo.' : 'Si ya vino antes, aparece solo mientras escribís.';
-  };
-  $('#a-nombre').addEventListener('input', buscarPersona);
-  $$('#a-horas .chip').forEach((b) => (b.onclick = () => {
-    horasN = Number(b.dataset.n);
-    $$('#a-horas .chip').forEach((x) => x.setAttribute('aria-pressed', x === b));
-    actualizar();
-  }));
-  $$('#a-pago .chip').forEach((b) => (b.onclick = () => {
-    pago = b.dataset.pago;
-    $$('#a-pago .chip').forEach((x) => x.setAttribute('aria-pressed', x === b));
-    actualizar();
-  }));
-  const recibio = conectarRecibio('a-recibio');
-  actualizar();
-  if (maxHoras === 0) errorEn($('#a-error'), 'Ese horario ya está ocupado.');
-
-  $('#form-anotar').onsubmit = async (e) => {
-    e.preventDefault();
-    buscarPersona();
-    const nombre = persona?.nombre || $('#a-nombre').value.trim();
-    const whatsapp = persona?.whatsapp || $('#a-wa').value;
-    if (nombre.length < 2) return errorEn($('#a-error'), 'Escribí el nombre.');
-    if (!persona?.whatsapp && whatsapp.replace(/\D/g, '').length < 8) { $('#a-wa').focus(); return errorEn($('#a-error'), 'Anotá su WhatsApp (al menos 8 números).'); }
-    const t = total();
-    const monto = pago === 'todo' ? t : pago === 'sena' ? sena(t) : 0;
-    if (monto > 0 && faltaRecibio(recibio())) return errorEn($('#a-error'), 'Elegí a quién le pagaron.');
-    const horas = Array.from({ length: horasN }, (_, i) => hora + i);
-    const btn = $('#a-guardar');
-    btn.disabled = true; btn.textContent = 'Anotando…';
-    try {
-      const id = await llamar('cargar_reserva', {
-        p_nombre: nombre, p_whatsapp: whatsapp, p_consultorio: consultorio, p_fecha: fecha,
-        p_horas: horas, p_monto_pagado: monto, p_medio: $('#a-medio').value,
-      });
-      if ($('#a-coment').value.trim()) {
-        try { await llamar('guardar_comentario', { p_texto: $('#a-coment').value, p_reserva_id: id }); }
-        catch (err) { toast('Se anotó, pero no se guardó el comentario: ' + mensajeError(err)); }
-      }
-      if (monto > 0 && recibio()) {
-        try { await llamar('marcar_quien_recibio', { p_recibio: recibio(), p_reserva_id: id }); }
-        catch (err) { toast('Se anotó, pero no se guardó a quién le pagaron: ' + mensajeError(err)); }
-      }
-      cerrarModal();
-      await cargarBase();
-      refrescar();
-      toast(`Anotado: ${nombre.split(' ')[0]}, ${DIAS_CORTOS[diaSemana(fecha)]} ${fechaCorta(fecha)} de ${hora} a ${hora + horasN} hs`, {
-        etiqueta: 'Deshacer',
-        fn: async () => {
-          try { await llamar('deshacer_carga', { p_reserva_id: id }, 'Listo, se deshizo'); refrescar(); } catch (err) { errorEn(null, err); }
-        },
-      });
-    } catch (err) {
-      errorEn($('#a-error'), err);
-      btn.disabled = false; btn.textContent = 'Anotar';
-    }
-  };
-}
+// Buscar por nombre sin importar tildes ni mayúsculas
+const normal = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 // ---------- Bajar la semana para abrir en Excel ----------
 function bajarSemanaExcel() {
@@ -1201,16 +1076,30 @@ function datalistProfesionales() {
 }
 function camposPersona() {
   return `${datalistProfesionales()}
+    <datalist id="dl-nombres">${[...new Set(st.profesionales.map((p) => p.nombre))].map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
     <div class="fila2">
+      <div class="campo"><label for="n-nombre">¿Quién?</label><input id="n-nombre" list="dl-nombres" autocomplete="off" required placeholder="Escribí el nombre">
+        <div class="ayuda" id="n-quien">Si ya vino antes, aparece mientras escribís.</div></div>
       <div class="campo"><label for="n-wa">WhatsApp</label><input id="n-wa" list="dl-prof" inputmode="tel" required placeholder="1123456789">
-        <div class="ayuda">Si ya existe, se completa el nombre.</div></div>
-      <div class="campo"><label for="n-nombre">Nombre</label><input id="n-nombre" required></div>
+        <div class="ayuda">Si ya existe, se completa solo.</div></div>
     </div>`;
 }
 function conectarPersona() {
   $('#n-wa').addEventListener('change', () => {
     const p = st.profesionales.find((x) => x.whatsapp === $('#n-wa').value.replace(/\D/g, ''));
-    if (p) $('#n-nombre').value = p.nombre;
+    if (p) { $('#n-nombre').value = p.nombre; $('#n-quien').innerHTML = `<span class="quien-ok">✓ ${esc(p.nombre)}</span>`; }
+  });
+  $('#n-nombre').addEventListener('input', () => {
+    const q = normal($('#n-nombre').value);
+    const coinciden = q.length >= 2 ? st.profesionales.filter((p) => normal(p.nombre) === q) : [];
+    if (coinciden.length === 1) {
+      const p = coinciden[0];
+      if (p.whatsapp) $('#n-wa').value = p.whatsapp;
+      $('#n-quien').innerHTML = `<span class="quien-ok">✓ ${esc(p.nombre)}</span>${p.whatsapp ? ' · WhatsApp ' + esc(p.whatsapp) : ' · falta su WhatsApp'}`;
+    } else {
+      $('#n-quien').textContent = coinciden.length > 1 ? `Hay ${coinciden.length} con ese nombre: completá el WhatsApp para saber cuál es.`
+        : q.length >= 2 ? 'Es alguien nuevo: con el WhatsApp queda guardado para la próxima.' : 'Si ya vino antes, aparece mientras escribís.';
+    }
   });
 }
 function selectorHoras(elegidas = []) {
@@ -1226,10 +1115,11 @@ function conectarHoras(alCambiar) {
 const horasElegidas = () => $$('#n-horas .chip[aria-pressed="true"]').map((b) => Number(b.dataset.h));
 
 // Nueva reserva desde el panel: por horas o con horario fijo, con los precios a la vista
-function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas' }) {
+function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', liberado = null }) {
   abrirModal(`
     <h2 id="modal-titulo">Nueva reserva</h2>
-    <form id="form-nr">
+    ${liberado ? `<p class="aviso aviso-info chico">Este horario es del fijo de <strong>${esc(liberado.nombre)}</strong>, que esta semana no viene${liberado.detalle ? ` (${esc(liberado.detalle)})` : ''}. Podés anotar a otra persona.</p>` : ''}
+    <form id="form-nr" autocomplete="off">
       <div class="campo"><div class="grupo-grande" id="n-modo" role="group" aria-label="Tipo de reserva">
         <button type="button" class="chip" data-modo="horas" aria-pressed="${modo === 'horas'}">Por horas</button>
         <button type="button" class="chip" data-modo="fijo" aria-pressed="${modo === 'fijo'}">Horario fijo</button>
@@ -1247,6 +1137,9 @@ function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas' }) {
           <button type="button" class="lnk ayuda" id="n-pago-todo" style="border:0;background:none;padding:4px 0;cursor:pointer;text-decoration:underline"></button></div>
         <div class="campo"><label for="n-medio">Medio</label><select id="n-medio">${medioOpts('transferencia')}</select></div>
       </div>
+      <div class="oculto" id="n-recibio-campo">${campoRecibio('n-recibio')}</div>
+      <div class="campo"><label for="n-coment">Comentario (opcional)</label>
+        <textarea id="n-coment" rows="2" maxlength="1000" placeholder="Algo a tener en cuenta (ej: necesita camilla)"></textarea></div>
       <p class="ayuda" id="n-ayuda"></p>
       <div id="n-error" class="aviso aviso-error oculto" role="alert"></div>
       <button class="btn btn-acento btn-bloque" id="n-guardar">Guardar reserva</button>
@@ -1293,31 +1186,53 @@ function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas' }) {
     }
   };
   $$('#n-modo [data-modo]').forEach((b) => (b.onclick = () => { modo = b.dataset.modo; pintarModo(); recalcular(); }));
-  $('#n-pago-todo').onclick = () => { if (aPagar) $('#n-pagado').value = aPagar; };
+  const verRecibio = () => $('#n-recibio-campo').classList.toggle('oculto', !(Number($('#n-pagado').value) > 0));
+  $('#n-pago-todo').onclick = () => { if (aPagar) $('#n-pagado').value = aPagar; verRecibio(); };
+  $('#n-pagado').addEventListener('input', verRecibio);
+  const recibio = conectarRecibio('n-recibio');
   conectarHoras(recalcular);
   $('#n-fecha').onchange = recalcular;
   pintarModo(); recalcular();
   $('#form-nr').onsubmit = async (e) => {
     e.preventDefault();
     const hs = horasElegidas(), f = $('#n-fecha').value, pagado = Number($('#n-pagado').value) || 0;
+    const nombre = $('#n-nombre').value.trim(), coment = $('#n-coment').value.trim();
     if (!hs.length) return errorEn($('#n-error'), 'Elegí al menos una hora.');
+    if (pagado > 0 && faltaRecibio(recibio())) return errorEn($('#n-error'), 'Elegí a quién le pagaron.');
+    const btn = $('#n-guardar'), textoBtn = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Guardando…';
+    const aparte = async (fn, params, que) => { try { await llamar(fn, params); } catch (err) { toast(`Se guardó, pero no ${que}: ${mensajeError(err)}`); } };
     try {
       if (esFijo()) {
-        if (diaSemana(f) === 7) return errorEn($('#n-error'), 'Los domingos está cerrado.');
+        if (diaSemana(f) === 7) throw new Error('Los domingos está cerrado.');
         const id = await llamar('cargar_fijo', {
-          p_nombre: $('#n-nombre').value.trim(), p_whatsapp: $('#n-wa').value, p_consultorio: Number($('#n-cons').value),
+          p_nombre: nombre, p_whatsapp: $('#n-wa').value, p_consultorio: Number($('#n-cons').value),
           p_dia: diaSemana(f), p_horas: hs, p_desde: f,
-        }, pagado ? null : 'Fijo guardado');
-        if (pagado) await llamar('registrar_pago', { p_monto: pagado, p_medio: $('#n-medio').value, p_fijo_id: id, p_periodo: f.slice(0, 7) }, 'Fijo guardado con su pago');
+        });
+        if (pagado) {
+          const pagoId = await llamar('registrar_pago', { p_monto: pagado, p_medio: $('#n-medio').value, p_fijo_id: id, p_periodo: f.slice(0, 7) });
+          if (recibio()) await aparte('marcar_quien_recibio', { p_recibio: recibio(), p_pago_id: pagoId }, 'a quién le pagaron');
+        }
+        if (coment) await aparte('guardar_comentario', { p_texto: coment, p_fijo_id: id }, 'el comentario');
+        toast(pagado ? 'Fijo guardado con su pago' : 'Fijo guardado');
       } else {
-        await llamar('cargar_reserva', {
-          p_nombre: $('#n-nombre').value.trim(), p_whatsapp: $('#n-wa').value, p_consultorio: Number($('#n-cons').value),
+        const id = await llamar('cargar_reserva', {
+          p_nombre: nombre, p_whatsapp: $('#n-wa').value, p_consultorio: Number($('#n-cons').value),
           p_fecha: f, p_horas: hs, p_monto_pagado: pagado, p_medio: $('#n-medio').value,
-        }, 'Reserva guardada');
+        });
+        if (coment) await aparte('guardar_comentario', { p_texto: coment, p_reserva_id: id }, 'el comentario');
+        if (pagado > 0 && recibio()) await aparte('marcar_quien_recibio', { p_recibio: recibio(), p_reserva_id: id }, 'a quién le pagaron');
+        toast(`Anotado: ${nombre.split(' ')[0]}, ${DIAS_CORTOS[diaSemana(f)]} ${fechaCorta(f)} · ${rangos(hs)}`, {
+          etiqueta: 'Deshacer',
+          fn: async () => { try { await llamar('deshacer_carga', { p_reserva_id: id }, 'Listo, se deshizo'); refrescar(); } catch (err) { errorEn(null, err); } },
+        });
       }
       st.fecha = f;
-      cerrarModal(); cargarBase(); refrescar();
-    } catch (err) { errorEn($('#n-error'), err); }
+      cerrarModal(); await cargarBase(); refrescar();
+    } catch (err) {
+      errorEn($('#n-error'), err);
+      btn.disabled = false; btn.textContent = textoBtn;
+    }
   };
 }
 
@@ -1633,13 +1548,27 @@ async function pintarFijos() {
   if (f.error || c.error) return errorEn(null, f.error || c.error);
   if (!f.data.length) { cont.innerHTML = '<p class="suave">Todavía no hay horarios fijos.</p>'; return; }
   const cuentaDe = (id) => (c.data || []).find((x) => x.fijo_id === id) || { debe: 0, pagado: 0 };
-  cont.innerHTML = `<table class="tabla"><thead><tr><th>Profesional</th><th>Día y horario</th><th>Consultorio</th><th>Semanal</th><th>Este mes</th></tr></thead><tbody>
-    ${f.data.map((x) => {
-      const { debe, pagado: pag } = cuentaDe(x.id);
-      const pill = pag >= debe ? '<span class="pill pill-ok">Pagado</span>' : pag > 0 ? `<span class="pill pill-alerta">Falta ${pesos(debe - pag)}</span>` : `<span class="pill pill-error">Debe ${pesos(debe)}</span>`;
-      return `<tr class="click" data-fijo="${x.id}"><td><strong>${esc(x.profesionales.nombre)}</strong></td>
-        <td>${DIAS[x.dia_semana]} · ${esc(rangos(x.horas))}${x.hasta ? `<br><small class="suave">Hasta el ${esc(fechaCorta(x.hasta))}</small>` : ''}</td><td>${esc(x.consultorios.nombre)}</td><td>${pesos(x.precio_semanal)}</td><td>${pill}</td></tr>`;
-    }).join('')}</tbody></table>`;
+  // Un renglón por profesional: todos sus fijos juntos y el total del mes, para ver de un vistazo si pagó todo
+  const grupos = new Map();
+  for (const x of f.data) {
+    const k = x.profesional_id;
+    if (!grupos.has(k)) grupos.set(k, { nombre: x.profesionales.nombre, fijos: [] });
+    grupos.get(k).fijos.push(x);
+  }
+  const lista = [...grupos.values()].sort((g1, g2) => g1.nombre.localeCompare(g2.nombre, 'es'));
+  const pillDe = (debe, pag) => (pag >= debe ? '<span class="pill pill-ok">Pagado</span>'
+    : pag > 0 ? `<span class="pill pill-alerta">Falta ${pesos(debe - pag)}</span>` : `<span class="pill pill-error">Debe ${pesos(debe)}</span>`);
+  cont.innerHTML = `<table class="tabla"><thead><tr><th>Profesional</th><th>Día y horario</th><th>Consultorio</th><th>Semanal</th><th>Este mes</th></tr></thead>
+    ${lista.map((g) => {
+      const n = g.fijos.length;
+      const debe = g.fijos.reduce((t, x) => t + cuentaDe(x.id).debe, 0), pag = g.fijos.reduce((t, x) => t + cuentaDe(x.id).pagado, 0);
+      return `<tbody class="grupo-fijo">${g.fijos.map((x, i) => `<tr class="click" data-fijo="${x.id}">
+        ${i === 0 ? `<td rowspan="${n}"><strong>${esc(g.nombre)}</strong>${n > 1 ? `<br><small class="suave">${n} horarios fijos</small>` : ''}</td>` : ''}
+        <td>${DIAS[x.dia_semana]} · ${esc(rangos(x.horas))}${x.hasta ? `<br><small class="suave">Hasta el ${esc(fechaCorta(x.hasta))}</small>` : ''}</td>
+        <td>${esc(x.consultorios.nombre)}</td>
+        <td>${pesos(x.precio_semanal)}${n > 1 ? `<br><small class="suave">Este mes ${pesos(cuentaDe(x.id).debe)}</small>` : ''}</td>
+        ${i === 0 ? `<td rowspan="${n}">${n > 1 ? `<div style="margin-bottom:4px">Total <strong>${pesos(debe)}</strong></div>` : ''}${pillDe(debe, pag)}</td>` : ''}</tr>`).join('')}</tbody>`;
+    }).join('')}</table>`;
   $$('[data-fijo]', cont).forEach((tr) => (tr.onclick = () => detalleFijo(Number(tr.dataset.fijo), null, false)));
 }
 
