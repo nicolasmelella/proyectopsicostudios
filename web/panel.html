@@ -33,6 +33,13 @@
                    border-bottom: 3px solid transparent; padding: .8em .9em; cursor: pointer; white-space: nowrap; min-height: 48px; }
     .tabs button { font-family: var(--font-titulos); }
     .tabs button[aria-selected="true"] { opacity: 1; border-bottom-color: var(--rosa); }
+    /* Pendientes en color cuando hay algo para hacer: es lo más importante */
+    .tabs button.alerta { opacity: 1; background: #e0573a; color: #fff; border-radius: 10px 10px 0 0; }
+    .tabs button.alerta .badge { background: #fff; color: #b8381f; }
+    .tabs button.alerta[aria-selected="true"] { border-bottom-color: #fff; }
+    .subtabs { display: flex; gap: 6px; margin: 0 0 16px; padding: 4px; background: #e9edf4; border-radius: 12px; width: fit-content; max-width: 100%; overflow-x: auto; }
+    .subtabs button { font: 600 .95rem var(--font-titulos); border: 0; background: transparent; color: var(--azul); padding: .55em 1em; border-radius: 9px; cursor: pointer; white-space: nowrap; min-height: 40px; }
+    .subtabs button[aria-selected="true"] { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
     .badge { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--rosa);
              color: var(--azul); font-weight: 700; font-size: .75rem; line-height: 20px; text-align: center; margin-left: 4px; }
     main { max-width: 1280px; margin: 0 auto; padding: 20px 16px 60px; }
@@ -457,22 +464,28 @@
         <button class="btn btn-borde btn-chico" id="btn-letra" style="color:#fff;border-color:rgba(255,255,255,.5)" aria-pressed="false" title="Agrandar o achicar la letra">A+ <span class="largo">Letra grande</span></button>
         <button class="btn btn-borde btn-chico" id="btn-salir" style="color:#fff;border-color:rgba(255,255,255,.5)">Cerrar sesión</button>
       </div>
-      <nav class="tabs" role="tablist">
-        <button role="tab" data-tab="inicio" aria-selected="true">Inicio</button>
-        <button role="tab" data-tab="semana" aria-selected="false">Semana</button>
-        <button role="tab" data-tab="agenda" aria-selected="false">Día</button>
-        <button role="tab" data-tab="numeros" aria-selected="false">Números</button>
-        <button role="tab" data-tab="caja" aria-selected="false">Caja</button>
-        <button role="tab" data-tab="pendientes" aria-selected="false">Pendientes <span class="badge oculto" id="badge-pend"></span></button>
-        <button role="tab" data-tab="fijos" aria-selected="false">Fijos</button>
-        <button role="tab" data-tab="profesionales" aria-selected="false">Profesionales</button>
-        <button role="tab" data-tab="asistente" aria-selected="false">Asistente <span class="badge oculto" id="badge-asis"></span></button>
-        <button role="tab" data-tab="ajustes" aria-selected="false">Precios y ajustes</button>
-        <button role="tab" data-tab="equipo" aria-selected="false" id="tab-equipo" class="oculto">Equipo</button>
+      <nav class="tabs" role="tablist" aria-label="Secciones">
+        <button role="tab" data-grupo="inicio" aria-selected="true">Inicio</button>
+        <button role="tab" data-grupo="pendientes" aria-selected="false" id="tab-pend">Pendientes <span class="badge oculto" id="badge-pend"></span></button>
+        <button role="tab" data-grupo="agenda" aria-selected="false">Agenda</button>
+        <button role="tab" data-grupo="cobros" aria-selected="false">Cobros</button>
+        <button role="tab" data-grupo="profesionales" aria-selected="false">Profesionales</button>
+        <button role="tab" data-grupo="ajustes" aria-selected="false">Ajustes <span class="badge oculto" id="badge-ajustes"></span></button>
       </nav>
     </header>
 
     <main>
+      <!-- Solapas de cada sección (las que tienen más de una vista) -->
+      <nav class="subtabs oculto" data-de="inicio" role="tablist" aria-label="Inicio">
+        <button role="tab" data-tab="inicio">Resumen</button><button role="tab" data-tab="numeros">Números</button></nav>
+      <nav class="subtabs oculto" data-de="agenda" role="tablist" aria-label="Agenda">
+        <button role="tab" data-tab="semana">Semana</button><button role="tab" data-tab="agenda">Día</button></nav>
+      <nav class="subtabs oculto" data-de="cobros" role="tablist" aria-label="Cobros">
+        <button role="tab" data-tab="caja">Caja del mes</button><button role="tab" data-tab="fijos">Fijos</button></nav>
+      <nav class="subtabs oculto" data-de="ajustes" role="tablist" aria-label="Ajustes">
+        <button role="tab" data-tab="ajustes">Precios y ajustes</button>
+        <button role="tab" data-tab="asistente">Asistente <span class="badge oculto" id="badge-asis"></span></button>
+        <button role="tab" data-tab="equipo" id="tab-equipo" class="oculto">Equipo</button></nav>
       <!-- INICIO: vista ejecutiva -->
       <section data-vista="inicio" class="ejecutiva">
         <div class="ej-top">

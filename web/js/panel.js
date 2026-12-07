@@ -289,13 +289,23 @@ $('#btn-letra').onclick = () => {
 };
 
 // ================================================================ pestañas
+// 6 secciones; algunas tienen solapas (cada solapa es una vista de las de siempre)
+const GRUPOS = { inicio: ['inicio', 'numeros'], pendientes: ['pendientes'], agenda: ['semana', 'agenda'], cobros: ['caja', 'fijos'],
+                 profesionales: ['profesionales'], ajustes: ['ajustes', 'asistente', 'equipo'] };
+const grupoDe = (tab) => Object.keys(GRUPOS).find((g) => GRUPOS[g].includes(tab)) || 'inicio';
+const ultimaVista = {};
 function irA(tab) {
   st.tab = tab;
-  $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
+  const g = grupoDe(tab);
+  ultimaVista[g] = tab;
+  $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.grupo === g));
+  $$('.subtabs').forEach((n) => n.classList.toggle('oculto', n.dataset.de !== g));
+  $$('.subtabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
   $$('[data-vista]').forEach((s) => s.classList.toggle('oculto', s.dataset.vista !== tab));
   ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, numeros: pintarNumeros, caja: pintarCaja, agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
 }
-$$('.tabs button').forEach((b) => (b.onclick = () => irA(b.dataset.tab)));
+$$('.tabs button').forEach((b) => (b.onclick = () => irA(ultimaVista[b.dataset.grupo] || GRUPOS[b.dataset.grupo][0])));
+$$('.subtabs button').forEach((b) => (b.onclick = () => irA(b.dataset.tab)));
 
 async function refrescar() {
   irA(st.tab);
@@ -303,7 +313,10 @@ async function refrescar() {
 }
 
 async function actualizarBadge() {
-  asistente.badge();
+  asistente.badge().then(() => {   // el número del asistente también se ve en "Ajustes"
+    const a = $('#badge-asis'), b = $('#badge-ajustes');
+    b.textContent = a.textContent; b.classList.toggle('oculto', a.classList.contains('oculto'));
+  }).catch(() => {});
   const [a, m, c] = await Promise.all([
     sb.rpc('alertas_pago'),
     sb.from('pagos_a_revisar').select('id').eq('resuelto', false),
@@ -313,6 +326,7 @@ async function actualizarBadge() {
   const b = $('#badge-pend');
   b.textContent = n;
   b.classList.toggle('oculto', !n);
+  $('#tab-pend').classList.toggle('alerta', n > 0);
 }
 
 // ================================================================ AGENDA
