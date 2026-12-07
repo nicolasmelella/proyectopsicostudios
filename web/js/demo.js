@@ -40,7 +40,7 @@ export function crearClienteDemo() {
       { id: 3, nombre: 'Sofía Ruiz', whatsapp: '1163456789', profesion: 'Psicopedagogo/a', origen: 'Meta Ads', email: null, notas: null },
       { id: 4, nombre: 'Diego Álvarez', whatsapp: '1174567890', profesion: 'Psicólogo/a', origen: 'Google', email: null, notas: null },
     ],
-    reservas: [], fijos: [], pagos: [], bloqueos: [], fijo_excepciones: [], pagos_a_revisar: [], pedidos: [], comprobantes: [], archivos: [],
+    reservas: [], fijos: [], pagos: [], bloqueos: [], fijo_excepciones: [], pagos_a_revisar: [], pedidos: [], comprobantes: [], archivos: [], gastos: [],
     equipo: [], notas_semana: [],
     ocupaciones: new Map(), // "cons|fecha|hora" → {reserva_id|fijo_id|bloqueo_id}
   };
@@ -124,7 +124,7 @@ export function crearClienteDemo() {
   // ---- datos reales del Excel: SOLO en la copia privada del simulador (este repositorio no los tiene) ----
   const EXCEL = globalThis.PSICO_EXCEL;
   if (EXCEL) {
-    Object.assign(db, { reservas: [], fijos: [], pagos: [], bloqueos: [], fijo_excepciones: [], pagos_a_revisar: [], pedidos: [], comprobantes: [], notas_semana: [] });
+    Object.assign(db, { reservas: [], fijos: [], pagos: [], bloqueos: [], fijo_excepciones: [], pagos_a_revisar: [], pedidos: [], comprobantes: [], notas_semana: [], gastos: [] });
     db.ocupaciones = new Map();
     const idPersona = new Map();
     db.profesionales = EXCEL.personas.map((p) => {
@@ -963,6 +963,36 @@ export function crearClienteDemo() {
       const ps = db.pagos.filter((p) => !p.anulado && !p.recibio && (p_pago_id ? p.id === p_pago_id : p.reserva_id === p_reserva_id));
       ps.forEach((p) => { p.recibio = nombre; });
       return ps.length;
+    },
+    // ---- 27_caja.sql ----
+    cargar_gasto({ p_fecha, p_concepto, p_importe, p_pagado_por, p_nota }) {
+      const lista = String(db.config.find((c) => c.clave === 'quienes_cobran')?.valor || '').split(',').map((x) => x.trim()).filter(Boolean);
+      const quien = lista.find((x) => x.toLowerCase() === String(p_pagado_por || '').trim().toLowerCase());
+      if (!quien) return err('COBRADOR_INVALIDO', 'Elegí quién fue');
+      if (!(p_importe > 0)) return err('MONTO_INVALIDO', 'El importe tiene que ser mayor a cero');
+      const id = nuevoId();
+      db.gastos.push({ id, fecha: p_fecha, concepto: String(p_concepto).trim(), importe: p_importe, pagado_por: quien, nota: p_nota || null, anulado: false });
+      return id;
+    },
+    anular_gasto({ p_id }) { const g = db.gastos.find((x) => x.id === p_id); if (g) g.anulado = true; },
+    asignar_cobro({ p_pago_id, p_recibio }) { const p = db.pagos.find((x) => x.id === p_pago_id); if (p) p.recibio = p_recibio; },
+    marcar_quien_recibio_pedido({ p_recibio, p_pedido_id }) {
+      const ids = new Set(db.reservas.filter((r) => r.pedido_id === p_pedido_id).map((r) => r.id));
+      const fids = new Set(db.fijos.filter((f) => f.pedido_id === p_pedido_id).map((f) => f.id));
+      const ps = db.pagos.filter((p) => !p.anulado && !p.recibio && (ids.has(p.reserva_id) || fids.has(p.fijo_id)));
+      ps.forEach((p) => { p.recibio = p_recibio; }); return ps.length;
+    },
+    caja_del_mes({ p_periodo }) {
+      const quienes = String(db.config.find((c) => c.clave === 'quienes_cobran')?.valor || '').split(',').map((x) => x.trim()).filter(Boolean);
+      const nombreDe = (p) => { const r = db.reservas.find((x) => x.id === p.reserva_id), f = db.fijos.find((x) => x.id === p.fijo_id);
+        return db.profesionales.find((x) => x.id === (r || f)?.profesional_id)?.nombre || null; };
+      const pg = db.pagos.filter((p) => !p.anulado && String(p.pagado_en).slice(0, 7) === p_periodo);
+      const gs = db.gastos.filter((g) => !g.anulado && String(g.fecha).slice(0, 7) === p_periodo);
+      const sumaPor = (xs, k, v) => Object.entries(xs.reduce((o, x) => { if (x[k]) o[x[k]] = (o[x[k]] || 0) + x[v]; return o; }, {})).map(([persona, monto]) => ({ persona, monto }));
+      return { periodo: p_periodo, quienes, total_cobrado: pg.reduce((t, p) => t + p.monto, 0), total_gastos: gs.reduce((t, g) => t + g.importe, 0),
+        cobros_por_persona: sumaPor(pg, 'recibio', 'monto'), gastos_por_persona: sumaPor(gs, 'pagado_por', 'importe'),
+        sin_asignar: pg.filter((p) => !p.recibio).map((p) => ({ pago_id: p.id, fecha: p.pagado_en, monto: p.monto, medio: p.medio, nombre: nombreDe(p), fijo: !!p.fijo_id })),
+        gastos: gs, conceptos: [...new Set(db.gastos.filter((g) => !g.anulado).map((g) => g.concepto))] };
     },
     // ---- 09_semana.sql ----
     agregar_nota({ p_semana, p_texto }) {

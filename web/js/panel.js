@@ -293,7 +293,7 @@ function irA(tab) {
   st.tab = tab;
   $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
   $$('[data-vista]').forEach((s) => s.classList.toggle('oculto', s.dataset.vista !== tab));
-  ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, numeros: pintarNumeros, agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
+  ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, numeros: pintarNumeros, caja: pintarCaja, agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
 }
 $$('.tabs button').forEach((b) => (b.onclick = () => irA(b.dataset.tab)));
 
@@ -605,7 +605,7 @@ async function pintarNumeros() {
     <div class="kpi"><div class="t">Profesionales que vinieron</div><div class="v">${S.n_profesionales}</div>
       <div class="d">${flecha(difP, Math.abs(difP))} ${vs} (${C.n_profesionales})</div></div>
     <div class="kpi"><div class="t">Cobrado</div><div class="v">${pesos(S.cobrado)}</div>
-      <div class="d">${S.cobros_por_persona.length ? S.cobros_por_persona.map((x) => `${esc(x.recibio)} <strong>${pesos(x.monto)}</strong>`).join(' · ') : 'Sin pagos cargados en el período.'}
+      <div class="d">${S.cobros_por_persona.length ? S.cobros_por_persona.map((x) => `${esc(x.recibio || 'Sin asignar')} <strong>${pesos(x.monto)}</strong>`).join(' · ') : 'Sin pagos cargados en el período.'}
         ${difCob === null ? '' : `<br>${flecha(difCob, Math.abs(difCob) + '%')} ${vs}`}</div></div>
     <div class="kpi"><div class="t">Falta cobrar (hoy)</div><div class="v">${pesos(P.total)}</div>
       <div class="d">${P.items.length} ${P.items.length === 1 ? 'pendiente' : 'pendientes'} (lista abajo)</div></div>`;
@@ -1330,7 +1330,11 @@ async function pintarComprobantes() {
     </div>`;
   }).join('');
   const revisar = async (c, aceptar, monto, nota, msg) => {
-    try { await llamar('revisar_comprobante', { p_id: c.id, p_aceptar: aceptar, p_monto: monto, p_medio: 'transferencia', p_nota: nota }, msg); refrescar(); }
+    try {
+      await llamar('revisar_comprobante', { p_id: c.id, p_aceptar: aceptar, p_monto: monto, p_medio: 'transferencia', p_nota: nota }, msg);
+      if (aceptar) await pedirQuienRecibioPedido(c.pedido_id);
+      refrescar();
+    }
     catch (err) { errorEn(null, err); }
   };
   $$('[data-ver-comp]').forEach((im) => (im.onclick = () => abrirModal(`<h2 id="modal-titulo">Comprobante de ${esc(lista[im.dataset.verComp].nombre)}</h2>
@@ -1533,6 +1537,99 @@ async function pintarPendientes() {
     </div>`).join('') : '<p class="suave">No hay solicitudes de fijo.</p>';
 
   $$('[data-fijo]', ls).forEach((b) => (b.onclick = () => detalleFijo(Number(b.dataset.fijo), null, false)));
+}
+
+
+// ================================================================ CAJA (cobros por persona, gastos y quién los pagó)
+const CONCEPTOS_BASE = ['ABL', 'AySA', 'Cable', 'Edesur', 'Gastos MKT', 'Limpieza', 'Art. de limpieza y generales', 'Metrogas', 'Telefónica'];
+let gastoQuien = null;
+async function pintarCaja() {
+  const periodo = $('#caja-mes').value || hoyAR().slice(0, 7);
+  $('#caja-mes').value = periodo;
+  if (!$('#g-fecha').value || $('#g-fecha').value.slice(0, 7) !== periodo) $('#g-fecha').value = periodo === hoyAR().slice(0, 7) ? hoyAR() : `${periodo}-01`;
+  const { data: C, error } = await sb.rpc('caja_del_mes', { p_periodo: periodo });
+  if (error) return errorEn(null, error);
+  const quienes = C.quienes || [];
+  const monto = (lista, p) => (lista.find((x) => x.persona === p)?.monto || 0);
+  const sinAsignar = C.sin_asignar.reduce((t, x) => t + x.monto, 0);
+  const resultado = C.total_cobrado - C.total_gastos;
+  const conSigno = (n) => (n < 0 ? `−${pesos(-n)}` : pesos(n));
+
+  $('#caja-kpis').innerHTML = `
+    <div class="kpi"><div class="t">Cobrado</div><div class="v">${pesos(C.total_cobrado)}</div>
+      <div class="d">${quienes.map((p) => `${esc(p)} <strong>${pesos(monto(C.cobros_por_persona, p))}</strong>`).join(' · ')}${sinAsignar ? ` · <span style="color:var(--error)">Sin asignar ${pesos(sinAsignar)}</span>` : ''}</div></div>
+    <div class="kpi"><div class="t">Gastos</div><div class="v">${pesos(C.total_gastos)}</div>
+      <div class="d">${quienes.map((p) => `${esc(p)} <strong>${pesos(monto(C.gastos_por_persona, p))}</strong>`).join(' · ')}</div></div>
+    <div class="kpi"><div class="t">Resultado del mes</div><div class="v">${conSigno(resultado)}</div><div class="d">Cobrado menos gastos</div></div>`;
+
+  // Cuánto tiene cada uno en mano y, si reparten en partes iguales, quién le pasa a quién
+  const filas = quienes.map((p) => ({ p, cobro: monto(C.cobros_por_persona, p), gasto: monto(C.gastos_por_persona, p) }))
+    .map((x) => ({ ...x, neto: x.cobro - x.gasto }));
+  const parte = quienes.length ? (resultado - sinAsignar) / quienes.length : 0;
+  const saldos = filas.map((x) => ({ p: x.p, d: Math.round(x.neto - parte) }));
+  const pasos = [];
+  const deudores = saldos.filter((x) => x.d > 0).sort((a, b) => b.d - a.d), acreedores = saldos.filter((x) => x.d < 0).sort((a, b) => a.d - b.d);
+  for (const d of deudores) for (const a of acreedores) {
+    const m = Math.min(d.d, -a.d);
+    if (m > 0) { pasos.push(`${esc(d.p)} le pasa <strong>${pesos(m)}</strong> a ${esc(a.p)}`); d.d -= m; a.d += m; }
+  }
+  $('#caja-personas').innerHTML = `<table class="tabla"><thead><tr><th>Persona</th><th>Cobró</th><th>Pagó gastos</th><th>Le queda</th></tr></thead><tbody>
+    ${filas.map((x) => `<tr><td><strong>${esc(x.p)}</strong></td><td>${pesos(x.cobro)}</td><td>${pesos(x.gasto)}</td><td><strong>${conSigno(x.neto)}</strong></td></tr>`).join('')}
+    ${sinAsignar ? `<tr><td class="suave">Sin asignar</td><td>${pesos(sinAsignar)}</td><td>—</td><td class="suave">Asignalos abajo</td></tr>` : ''}
+    <tr><td><strong>Total</strong></td><td><strong>${pesos(C.total_cobrado)}</strong></td><td><strong>${pesos(C.total_gastos)}</strong></td><td><strong>${conSigno(resultado)}</strong></td></tr></tbody></table>
+    ${quienes.length > 1 ? `<p class="aviso aviso-info chico" style="margin-top:10px">Si reparten en partes iguales (${conSigno(Math.round(parte))} cada uno): ${pasos.length ? pasos.join(' · ') : 'ya están parejos'}.${sinAsignar ? ' Falta asignar cobros: el cálculo cambia cuando los asignes.' : ''}</p>` : ''}`;
+
+  $('#caja-sin').innerHTML = C.sin_asignar.length ? `<table class="tabla"><thead><tr><th>Fecha</th><th>Profesional</th><th>Monto</th><th>Medio</th><th>¿A quién le pagaron?</th></tr></thead><tbody>
+    ${C.sin_asignar.map((x) => `<tr><td>${fechaCorta(x.fecha)}</td><td>${esc(x.nombre || '—')}${x.fijo ? ' <small class="suave">(fijo)</small>' : ''}</td><td>${pesos(x.monto)}</td><td>${esc(nombreMedio(x.medio))}</td>
+      <td>${quienes.map((p) => `<button type="button" class="btn btn-borde btn-chico" data-asignar="${x.pago_id}" data-quien="${esc(p)}">${esc(p)}</button>`).join(' ')}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="suave">Todos los cobros del mes dicen a quién le pagaron. ✓</p>';
+  $$('[data-asignar]').forEach((b) => (b.onclick = async () => {
+    try { await llamar('asignar_cobro', { p_pago_id: Number(b.dataset.asignar), p_recibio: b.dataset.quien }, `Asignado a ${b.dataset.quien}`); pintarCaja(); } catch (err) { errorEn(null, err); }
+  }));
+
+  $('#dl-conceptos').innerHTML = [...new Set([...CONCEPTOS_BASE, ...(C.conceptos || [])])].sort((a, b) => a.localeCompare(b, 'es')).map((c) => `<option value="${esc(c)}">`).join('');
+  $('#g-quien').innerHTML = quienes.map((p) => `<button type="button" class="chip" data-gq="${esc(p)}" aria-pressed="${gastoQuien === p}">${esc(p)}</button>`).join('');
+  $$('#g-quien .chip').forEach((b) => (b.onclick = () => { gastoQuien = b.dataset.gq; $$('#g-quien .chip').forEach((x) => x.setAttribute('aria-pressed', x === b)); }));
+  $('#caja-gastos').innerHTML = C.gastos.length ? `<table class="tabla"><thead><tr><th>Fecha</th><th>Concepto</th><th>Importe</th><th>Lo pagó</th><th></th></tr></thead><tbody>
+    ${C.gastos.map((g) => `<tr><td>${fechaCorta(g.fecha)}</td><td><strong>${esc(g.concepto)}</strong>${g.nota ? `<br><small class="suave">${esc(g.nota)}</small>` : ''}</td>
+      <td>${pesos(g.importe)}</td><td>${esc(g.pagado_por)}</td><td><button type="button" class="btn btn-borde btn-chico" data-anular-gasto="${g.id}">Anular</button></td></tr>`).join('')}
+    <tr><td></td><td><strong>Total</strong></td><td><strong>${pesos(C.total_gastos)}</strong></td><td></td><td></td></tr></tbody></table>`
+    : '<p class="suave">Todavía no hay gastos cargados este mes.</p>';
+  $$('[data-anular-gasto]').forEach((b) => (b.onclick = async () => {
+    if (await preguntar({ titulo: '¿Anular este gasto?', texto: 'Deja de sumar en la caja del mes. Queda registrado en el historial.', aceptar: 'Anular', peligro: true }) === null) return;
+    try { await llamar('anular_gasto', { p_id: Number(b.dataset.anularGasto) }, 'Gasto anulado'); pintarCaja(); } catch (err) { errorEn(null, err); }
+  }));
+}
+$('#caja-mes').onchange = () => pintarCaja();
+$('#form-gasto').onsubmit = async (e) => {
+  e.preventDefault();
+  if (!gastoQuien) return errorEn($('#g-error'), 'Elegí quién lo pagó.');
+  const btn = $('#g-guardar'); btn.disabled = true;
+  try {
+    await llamar('cargar_gasto', { p_fecha: $('#g-fecha').value, p_concepto: $('#g-concepto').value.trim(), p_importe: Number($('#g-importe').value),
+      p_pagado_por: gastoQuien, p_nota: $('#g-nota').value.trim() || null }, 'Gasto cargado');
+    $('#g-concepto').value = ''; $('#g-importe').value = ''; $('#g-nota').value = ''; $('#g-error').classList.add('oculto');
+    $('#caja-mes').value = $('#g-fecha').value.slice(0, 7);
+    pintarCaja();
+  } catch (err) { errorEn($('#g-error'), err); }
+  btn.disabled = false;
+};
+
+// Al aceptar un comprobante: ¿a quién le llegó la plata?
+function pedirQuienRecibioPedido(pedidoId) {
+  const quienes = quienesCobran();
+  if (!quienes.length) return Promise.resolve();
+  return new Promise((listo) => {
+    abrirModal(`<h2 id="modal-titulo">¿A quién le llegó la transferencia?</h2>
+      <p class="suave chico">Pedido #${pedidoId}. Así queda claro en la Caja del mes quién cobró.</p>
+      <div class="grupo-grande">${quienes.map((p) => `<button type="button" class="chip" data-llego="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+      <p style="margin-top:14px"><button type="button" class="btn btn-borde btn-chico" id="llego-despues">Lo asigno después</button></p>`);
+    $$('[data-llego]').forEach((b) => (b.onclick = async () => {
+      try { await llamar('marcar_quien_recibio_pedido', { p_recibio: b.dataset.llego, p_pedido_id: pedidoId }, `Cobro de ${b.dataset.llego}`); } catch (err) { toast('No se guardó a quién le llegó: ' + mensajeError(err)); }
+      cerrarModal(); listo();
+    }));
+    $('#llego-despues').onclick = () => { cerrarModal(); listo(); };
+  });
 }
 
 // ================================================================ FIJOS
