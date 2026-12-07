@@ -103,11 +103,9 @@ const mesMover = (ym, n) => { const [a, m] = ym.split('-').map(Number); return n
 
 // Último día que se puede reservar: misma regla que la base (meses de calendario: 7/11 → 7/1)
 function fechaMaxima() {
-  const [a, m, d] = hoyAR().split('-').map(Number);
-  const destino = new Date(Date.UTC(a, m - 1 + Number(estado.cfg.meses_reserva_maximo || 2), 1));
-  const ultimoDelMes = new Date(Date.UTC(destino.getUTCFullYear(), destino.getUTCMonth() + 1, 0)).getUTCDate();
-  destino.setUTCDate(Math.min(d, ultimoDelMes));
-  return destino.toISOString().slice(0, 10);
+  // Meses calendario completos: con 2, este mes y el que viene (igual que la base)
+  const [a, m] = hoyAR().split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1 + Number(estado.cfg.meses_reserva_maximo || 2), 0)).toISOString().slice(0, 10);
 }
 
 // Cuántos lugares quedan cada día (para pintar el calendario)

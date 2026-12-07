@@ -117,11 +117,9 @@ async function asegurarDias(fechas) {
 }
 // Último día que se puede reservar: misma regla que el formulario y la base
 function fechaMaxima() {
-  const [a, m, d] = hoyAR().split('-').map(Number);
-  const destino = new Date(Date.UTC(a, m - 1 + Number(st.cfg.meses_reserva_maximo || 2), 1));
-  const ultimo = new Date(Date.UTC(destino.getUTCFullYear(), destino.getUTCMonth() + 1, 0)).getUTCDate();
-  destino.setUTCDate(Math.min(d, ultimo));
-  return destino.toISOString().slice(0, 10);
+  // Meses calendario completos: con 2, este mes y el que viene (igual que la base)
+  const [a, m] = hoyAR().split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1 + Number(st.cfg.meses_reserva_maximo || 2), 0)).toISOString().slice(0, 10);
 }
 function nivelDia(f) {
   const r = st.resumen.get(f);
