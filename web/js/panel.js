@@ -1048,6 +1048,7 @@ async function detalleFijo(id, fecha, liberado) {
       <div class="bloque grupo-btn">
         ${fecha && !liberado ? `<button class="btn btn-borde btn-chico" id="btn-liberar">Liberar el ${fechaCorta(fecha)} (no viene)</button>` : ''}
         ${fecha && liberado ? `<button class="btn btn-borde btn-chico" id="btn-rebloquear">Volver a reservar el ${fechaCorta(fecha)}</button>` : ''}
+        <button class="btn btn-borde btn-chico" id="btn-corregir">Corregir horario</button>
         <button class="btn btn-peligro btn-chico" id="btn-baja">Dar de baja</button>
       </div>` : ''}`);
 
@@ -1063,6 +1064,7 @@ async function detalleFijo(id, fecha, liberado) {
     const motivo = await preguntar({ titulo: `¿Liberar el ${fechaCorta(fecha)}?`, texto: 'Esa semana el horario queda libre para otra persona. Las demás semanas siguen siendo suyas.', campo: { etiqueta: 'Motivo (opcional)', placeholder: 'Ej: vacaciones' }, aceptar: 'Liberar' });
     if (motivo !== null) act('liberar_fijo_fecha', { p_fijo_id: f.id, p_fecha: fecha, p_motivo: motivo || null }, 'Semana liberada');
   });
+  $('#btn-corregir')?.addEventListener('click', () => modalCorregirFijo(f));
   $('#btn-rebloquear')?.addEventListener('click', () => act('volver_a_bloquear_fijo', { p_fijo_id: f.id, p_fecha: fecha }, 'Horario recuperado'));
   $('#btn-baja')?.addEventListener('click', async () => {
     const desde = await preguntar({ titulo: '¿Dar de baja el horario fijo?', texto: 'Desde esa fecha los horarios quedan libres.', campo: { etiqueta: 'Deja de venir desde', tipo: 'date', valor: fecha || hoyAR() }, aceptar: 'Dar de baja', peligro: true });
@@ -1247,6 +1249,44 @@ function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', lib
       errorEn($('#n-error'), err);
       btn.disabled = false; btn.textContent = textoBtn;
     }
+  };
+}
+
+// Corregir un fijo mal cargado: consultorio, día (primer día) y horas, sin borrarlo
+function modalCorregirFijo(f) {
+  abrirModal(`
+    <h2 id="modal-titulo">Corregir horario fijo</h2>
+    <p class="contexto">${esc(f.profesionales.nombre)} · hoy: todos los ${DIAS[f.dia_semana].toLowerCase()} ${esc(rangos(f.horas))} en ${esc(f.consultorios.nombre)}</p>
+    <form id="form-cf2">
+      <div class="fila2">
+        <div class="campo"><label for="n-fecha">Primer día</label><input id="n-fecha" type="date" value="${f.desde}" required><div class="ayuda" id="n-dia"></div></div>
+        <div class="campo"><label for="n-cons">Consultorio</label><select id="n-cons">${consOpts(f.consultorio_id)}</select></div>
+      </div>
+      <div class="campo"><label>Horas</label>${selectorHoras(f.horas)}</div>
+      <p class="aviso aviso-info chico" id="n-total"></p>
+      <p class="ayuda">Se libera el horario de antes y se ocupa el nuevo en todas las semanas. Los pagos ya cargados quedan como están.</p>
+      <div id="n-error" class="aviso aviso-error oculto" role="alert"></div>
+      <button class="btn btn-acento btn-bloque" id="n-guardar">Guardar corrección</button>
+    </form>`);
+  const recalcular = () => {
+    const d = $('#n-fecha').value, hs = horasElegidas();
+    $('#n-dia').textContent = d ? (diaSemana(d) === 7 ? 'Los domingos está cerrado' : `Todos los ${DIAS[diaSemana(d)].toLowerCase()}`) : '';
+    const semanal = hs.reduce((t, h) => t + (st.precios.find((p) => p.modalidad === 'fijo' && p.franja === (h < Number(st.cfg.hora_fin_manana) ? 'manana' : 'tarde') && p.vigente_desde <= d)?.valor || 0), 0);
+    $('#n-total').innerHTML = hs.length ? `${esc(rangos(hs))} · <strong>${pesos(semanal)}</strong> por semana` : 'Elegí las horas.';
+  };
+  conectarHoras(recalcular);
+  $('#n-fecha').onchange = recalcular;
+  recalcular();
+  $('#form-cf2').onsubmit = async (e) => {
+    e.preventDefault();
+    const hs = horasElegidas(), d = $('#n-fecha').value;
+    if (!hs.length) return errorEn($('#n-error'), 'Elegí al menos una hora.');
+    if (diaSemana(d) === 7) return errorEn($('#n-error'), 'Los domingos está cerrado.');
+    const b = $('#n-guardar'); b.disabled = true;
+    try {
+      await llamar('modificar_fijo', { p_fijo_id: f.id, p_consultorio: Number($('#n-cons').value), p_horas: hs, p_desde: d }, 'Horario fijo corregido');
+      cerrarModal(); await cargarBase(); refrescar();
+    } catch (err) { b.disabled = false; errorEn($('#n-error'), err); }
   };
 }
 
