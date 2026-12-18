@@ -157,6 +157,7 @@ async function mostrarHoras() {
   const lista = filtrados();
   const ok = (c, fe = f, hh = hs) => hh.every((h) => libreH(fe, h, c.id)) && hh.length === st.dur;
   const libres = lista.filter((c) => ok(c));
+  st.ultimo = libres.length;
   const ocupados = lista.length - libres.length;
   const cuando = `${fechaLarga(f)} · ${horaTxt(st.hora)} por ${st.dur} ${st.dur === 1 ? 'hora' : 'horas'}`;
   let html = `<div class="res-cab"><h2>${libres.length ? `${libres.length} ${libres.length === 1 ? 'consultorio libre' : 'consultorios libres'}` : 'No quedan consultorios libres'}
@@ -193,6 +194,7 @@ async function mostrarFijo() {
   const corto = hs.some((h) => h >= corte()) && hs.length < minTarde;
   const lista = filtrados();
   const libres = corto ? [] : lista.filter((c) => hs.length === st.dur && hs.every((h) => libreF(d, h, c.id)));
+  st.ultimo = libres.length;
   const hoy = hoyAR();
   let html = `<div class="res-cab"><h2>${libres.length ? `${libres.length} ${libres.length === 1 ? 'consultorio libre' : 'consultorios libres'} todas las semanas` : 'Horario fijo'}
       <span>· todos los ${DIAS_PL[d]} · ${horaTxt(st.hora)} por ${st.dur} ${st.dur === 1 ? 'hora' : 'horas'} · desde el ${esc(fechaCorta(inicioFijo(d)))}</span></h2>
@@ -303,26 +305,68 @@ function pintarPreguntas() {
   $('#faq').innerHTML = P.map(([q, a], i) => `<details ${i === 0 ? 'open' : ''}><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('');
 }
 
-// ---------------------------------------------------------------- Bianki
-$('#abrir-bianki').onclick = () => { $('#bianki').classList.remove('oculto'); $('#bk-texto').focus(); };
+// ---------------------------------------------------------------- Bianki (lo primero para buscar)
+// Cuántas horas pidió: "2 horas", "dos horas", "de 14 a 16"
+function duracionDe(texto) {
+  const t = texto.toLowerCase();
+  const rango = /\bde\s+(\d{1,2})(?::\d{2})?\s*(?:hs?)?\s+a\s+(\d{1,2})\b/.exec(t);
+  if (rango) { const n = Number(rango[2]) - Number(rango[1]); if (n >= 1 && n <= 4) return n; }
+  const N = { una: 1, un: 1, dos: 2, tres: 3, cuatro: 4 };
+  const m = /\b(una|un|dos|tres|cuatro|[1-4])\s+horas?\b/.exec(t);
+  if (m && !/a las\s+\d{1,2}\s+horas?/.test(t.slice(Math.max(0, m.index - 8), m.index + m[0].length))) return N[m[1]] || Number(m[1]);
+  return null;
+}
+function resumenBusqueda() {
+  const horas = `${st.dur} ${st.dur === 1 ? 'hora' : 'horas'}`;
+  const tipo = st.tipo !== 'todos' ? `, ${TIPOS[st.tipo].toLowerCase()}` : '';
+  return st.modo === 'fijo' ? `todos los ${DIAS_PL[st.dia]} a las ${horaTxt(st.hora)}, ${horas}${tipo}` : `el ${fechaLarga(st.fecha).toLowerCase()} a las ${horaTxt(st.hora)}, ${horas}${tipo}`;
+}
+const respuesta = (t) => { const r = $('#bk-resp'); r.classList.remove('oculto'); $('p', r).textContent = t; };
 $('#bianki').onsubmit = async (e) => {
   e.preventDefault();
-  const texto = $('#bk-texto').value.trim(), resp = $('#bk-resp');
-  if (texto.length < 3) return;
-  resp.classList.remove('oculto'); resp.textContent = 'Bianki está buscando…';
+  const texto = $('#bk-texto').value.trim();
+  if (texto.length < 3) return $('#bk-texto').focus();
+  $('#bianki').classList.add('pensando'); respuesta('Dejame ver qué hay libre…');
   try {
     const r0 = await preguntarBianki(sb, texto, hoyAR(), { demo: esDemo() });
-    if (!r0.entendido) { resp.textContent = 'No llegué a entenderte. Probá con algo como "el jueves a las 17 con sillones" o usá el buscador.'; return; }
+    if (r0.limite) { respuesta('Me hiciste muchas preguntas seguidas. Probá en un rato o usá los filtros de abajo.'); return; }
+    if (!r0.entendido) { respuesta('No llegué a entenderte. Decime el día, la hora y qué necesitás, por ejemplo: "el jueves a las 17, 2 horas, con sillones".'); return; }
     const r = completarBusqueda(r0, hoyAR(), horaAR());
+    st.consultorio = null;
     if (r.modo === 'fijo') { st.modo = 'fijo'; if (r.dia_semana) st.dia = r.dia_semana; } else { st.modo = 'horas'; if (r.fecha) st.fecha = r.fecha; }
     if (r.hora !== null) st.hora = r.hora; else if (r.franja) st.hora = r.franja === 'manana' ? 9 : 15;
-    if (r.tipo) st.tipo = r.tipo;
+    st.tipo = r.tipo || 'todos';
+    st.dur = duracionDe(texto) || 1;
     if (st.modo === 'fijo' && st.hora >= corte() && st.dur < cfgN('min_horas_fijo_tarde', 2)) st.dur = cfgN('min_horas_fijo_tarde', 2);
+    if (st.hora + st.dur > cierre()) st.hora = Math.max(apertura(), cierre() - st.dur);
     pintarBuscador();
-    resp.textContent = 'Listo, te muestro lo que hay.';
-    buscar();
-  } catch (err) { resp.textContent = mensajeError(err); }
+    await buscar({ desplazar: false });
+    respuesta(st.ultimo
+      ? `Busqué ${resumenBusqueda()}: hay ${st.ultimo} ${st.ultimo === 1 ? 'consultorio libre' : 'consultorios libres'}${st.modo === 'fijo' ? ' todas las semanas' : ''}. Te los muestro abajo.`
+      : `Busqué ${resumenBusqueda()} y está completo. Abajo te dejo los horarios más cercanos con lugar.`);
+  } catch (err) { respuesta(mensajeError(err)); }
+  finally { $('#bianki').classList.remove('pensando'); }
 };
+$$('[data-decir]').forEach((b) => (b.onclick = () => { $('#bk-texto').value = b.textContent; $('#bianki').requestSubmit(); }));
+// Dictado por voz (si el navegador lo permite)
+const Voz = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+if (Voz) {
+  const mic = $('#bk-mic'); mic.classList.remove('oculto');
+  mic.onclick = () => {
+    const v = new Voz(); v.lang = 'es-AR'; v.interimResults = false; v.maxAlternatives = 1;
+    mic.classList.add('escuchando');
+    v.onresult = (ev) => { $('#bk-texto').value = ev.results[0][0].transcript; $('#bianki').requestSubmit(); };
+    v.onend = v.onerror = () => mic.classList.remove('escuchando');
+    v.start();
+  };
+}
+// Ejemplos que van cambiando en el campo vacío
+const EJEMPLOS = ['Ej: el jueves a las 17, 2 horas, con sillones', 'Ej: mañana a la mañana con escritorio', 'Ej: fijo los martes a las 15, 2 horas', 'Ej: el sábado a las 10 para un grupo'];
+let nEj = 0;
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(() => {
+  const i = $('#bk-texto'); if (document.activeElement === i || i.value) return;
+  nEj = (nEj + 1) % EJEMPLOS.length; i.placeholder = EJEMPLOS[nEj];
+}, 3500);
 
 // ---------------------------------------------------------------- arranque
 $$('[data-modo]').forEach((b) => (b.onclick = () => { st.modo = b.dataset.modo; leerBuscador(); if (st.modo === 'fijo') st.dia = diaSemana(st.fecha) === 7 ? 1 : diaSemana(st.fecha); pintarBuscador(); }));
