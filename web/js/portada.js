@@ -2,7 +2,7 @@
 // directo al formulario de reserva. Usa la misma disponibilidad y los mismos precios de siempre.
 import { crearCliente, esDemo, esc, pesos, hoyAR, horaAR, sumarDias, diaSemana, fechaLarga, fechaCorta, horaTxt, rangos, precioHora, mensajeError, linkWhatsApp } from './comun.js';
 import { WHATSAPP_AYUDA } from './config.js';
-import { CATALOGO, personas, maxPersonas } from './catalogo.js';
+import { CATALOGO, POLITICA, personas, maxPersonas } from './catalogo.js';
 import { preguntar as preguntarBianki, completar as completarBusqueda } from './bianki.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -243,7 +243,13 @@ function pintarConsultorios() {
   $$('[data-ver-libres]').forEach((b) => (b.onclick = () => { st.consultorio = Number(b.dataset.verLibres); buscar(); }));
   $('[data-comunes]').onclick = () => abrirFicha(null);
 }
-function conectarFichas(el) { $$('[data-ficha]', el).forEach((b) => (b.onclick = () => abrirFicha(Number(b.dataset.ficha)))); }
+// Tocar un consultorio abre su ficha, con la búsqueda que había (día, hora, horas)
+function linkFicha(id) {
+  const q = new URLSearchParams({ c: id, m: st.modo, h: st.hora, d: st.dur });
+  if (st.modo === 'fijo') q.set('ds', st.dia); else q.set('f', st.fecha);
+  return `consultorio.html?${q}${esDemo() ? '&demo' : ''}`;
+}
+function conectarFichas(el) { $$('[data-ficha]', el).forEach((b) => (b.onclick = () => { location.href = linkFicha(Number(b.dataset.ficha)); })); }
 function abrirFicha(id) {
   const c = st.cons.find((x) => x.id === id);
   const d = c ? datos(c) : { corto: 'Recepción y sala de espera', lema: 'Recepción y sala de espera en un edificio de pleno Microcentro.', fotos: ['espacio-a', 'espacio-c', 'espacio-b'], muebles: [] };
@@ -287,7 +293,7 @@ function pintarPreguntas() {
     ['¿Qué incluye el alquiler?', 'El consultorio con aire acondicionado, wifi de alta velocidad, café y snacks, y la recepción con sala de espera para tus pacientes.'],
     ['¿Cómo pago?', 'Por transferencia. En las reservas por horas se paga el total para confirmar: después de reservar mandás la captura por WhatsApp y te confirmamos.'],
     ['¿Qué es el horario fijo?', `El mismo día, horario y consultorio todas las semanas, con precio preferencial. Por la mañana va desde 1 hora; por la tarde, desde ${cfgN('min_horas_fijo_tarde', 2)} horas seguidas. Se paga por mes, del 1 al ${st.cfg.dia_limite_pago_fijo || 10}.`],
-    ['¿Puedo cambiar el día o el horario?', 'Sí, escribinos por WhatsApp con al menos 24 horas de anticipación y lo reprogramamos según la disponibilidad.'],
+    ['¿Puedo cancelar o cambiar una reserva?', `${POLITICA.horas.join(' ')} Para usarlo en otra reserva, escribinos por WhatsApp.`],
     ['¿Están habilitados para obras sociales?', 'Sí, los consultorios están habilitados por el Ministerio de Salud y para obras sociales.'],
     ['¿Con cuánta anticipación puedo reservar?', `Online podés reservar hasta el ${fmax}. Para más adelante, escribinos.`],
     ['¿Qué horarios tienen?', `Lunes a sábados de ${apertura()} a ${cierre()} hs. Los domingos está cerrado.`],

@@ -1,4 +1,5 @@
 // Web pública de reservas (sin login).
+import { POLITICA } from './catalogo.js';
 import {
   crearCliente, esDemo, copiarTexto, idAlAzar, esc, pesos, hoyAR, horaAR, sumarDias, diaSemana, fechaLarga, fechaCorta, horaTxt, rangos,
   faltan, precioHora, mensajeError, linkWhatsApp, DIAS, DIAS_CORTOS,
@@ -541,7 +542,7 @@ $('#btn-continuar').onclick = () => {
   const optTotal = document.querySelector('input[name="pagar"][value="total"]');
   if (optTotal) optTotal.checked = true;
   $('#resumen-datos').innerHTML = filas.map(([a, b]) => `<li><span>${esc(a)}</span><span>${esc(b)}</span></li>`).join('');
-  const textoSuelta = () => `Entiendo que ${c.dias > 1 ? 'las reservas se confirman' : 'la reserva se confirma'} cuando transfiero el total de ${pesos(c.total)} y mando el comprobante por WhatsApp.`;
+  const textoSuelta = () => `Entiendo que ${c.dias > 1 ? 'las reservas se confirman' : 'la reserva se confirma'} cuando transfiero el total de ${pesos(c.total)} y mando el comprobante por WhatsApp. ${POLITICA.corta}`;
   document.querySelectorAll('input[name="pagar"]').forEach((r) => (r.onchange = () => { $('#acepto-texto').textContent = textoSuelta(); }));
   $('#acepto-texto').textContent = estado.modo === 'suelta'
     ? textoSuelta()

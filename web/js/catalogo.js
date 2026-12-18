@@ -19,3 +19,20 @@ export const CATALOGO = {
 export const personas = (cap) => (/ a /.test(cap) ? `${cap} personas` : `hasta ${cap} ${cap === '1' ? 'persona' : 'personas'}`);
 // Máximo de personas (para filtrar por "¿cuántos son?")
 export const maxPersonas = (cap) => Math.max(...String(cap || '1').match(/\d+/g).map(Number));
+
+// Lo que incluyen todos los consultorios (se suma a los muebles de cada uno)
+export const INCLUYE = ['Wifi de alta velocidad', 'Aire acondicionado', 'Café y snacks', 'Recepción y sala de espera', 'Habilitado por el Ministerio de Salud y para obras sociales'];
+
+// Política de reserva y cancelación (la misma en la ficha, las preguntas frecuentes y el formulario)
+export const POLITICA = {
+  horas: [
+    'Se abona el 100% al reservar.',
+    'Si cancelás con más de 72 horas de anticipación, el importe te queda a favor para usar en otra reserva, con vigencia de dos meses.',
+    'Con menos de 72 horas no hay reintegro.',
+  ],
+  fijo: [
+    'El horario fijo se paga por mes, por adelantado, del 1 al 10 de cada mes.',
+    'El horario queda reservado para vos todas las semanas: nadie más lo toma.',
+  ],
+  corta: 'Si cancelás con más de 72 horas de anticipación, el importe te queda a favor por dos meses; con menos, no hay reintegro.',
+};
