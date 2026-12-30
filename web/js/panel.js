@@ -5,6 +5,7 @@ import {
 } from './comun.js';
 import { crearAsistente } from './asistente.js';
 import { crearInicio } from './inicio.js';
+import { crearCargaEscribiendo } from './cargar-escribiendo.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -332,6 +333,10 @@ async function actualizarBadge() {
 }
 
 // ================================================================ AGENDA
+crearCargaEscribiendo({ $, esc, pesos, rangos, fechaLarga, fechaCorta, DIAS, st, llamar, sb, toast, sumarDias, diaSemana, hoyAR, mensajeError,
+  abrirFormulario: (o) => modalNuevaReserva(o),
+  alGuardar: async (f) => { st.fecha = f; await cargarBase(); refrescar(); },
+});
 $('#ag-ant').onclick = () => { st.fecha = sumarDias(st.fecha, -1); pintarAgenda(); };
 $('#ag-sig').onclick = () => { st.fecha = sumarDias(st.fecha, 1); pintarAgenda(); };
 $('#ag-hoy').onclick = () => { st.fecha = hoyAR(); pintarAgenda(); };
@@ -1134,7 +1139,7 @@ function conectarHoras(alCambiar) {
 const horasElegidas = () => $$('#n-horas .chip[aria-pressed="true"]').map((b) => Number(b.dataset.h));
 
 // Nueva reserva desde el panel: por horas o con horario fijo, con los precios a la vista
-function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', liberado = null }) {
+function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', liberado = null, datos = null }) {
   abrirModal(`
     <h2 id="modal-titulo">Nueva reserva</h2>
     ${liberado ? `<p class="aviso aviso-info chico">Este horario es del fijo de <strong>${esc(liberado.nombre)}</strong>, que esta semana no viene${liberado.detalle ? ` (${esc(liberado.detalle)})` : ''}. Podés anotar a otra persona.</p>` : ''}
@@ -1253,6 +1258,16 @@ function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', lib
   const recibio = conectarRecibio('n-recibio');
   conectarHoras(recalcular);
   $('#n-fecha').onchange = recalcular;
+  // Viene armado desde "Cargar escribiendo"
+  if (datos) {
+    if (datos.nombre) $('#n-nombre').value = datos.nombre;
+    if (datos.whatsapp) $('#n-wa').value = datos.whatsapp;
+    if (datos.pagado) $('#n-pagado').value = datos.pagado;
+    if (datos.medio) $('#n-medio').value = datos.medio;
+    if (datos.hasta) { $('#n-hasta').value = datos.hasta; $('#n-hasta').dataset.tocado = '1'; }
+    (datos.sacadas || []).forEach((d) => sacadas.add(d));
+    $('#n-nombre').dispatchEvent(new Event('input'));
+  }
   pintarModo(); recalcular();
   $('#form-nr').onsubmit = async (e) => {
     e.preventDefault();
