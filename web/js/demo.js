@@ -688,8 +688,13 @@ export function crearClienteDemo() {
       const prof = rpcs.obtenerProfesional(p_nombre, p_whatsapp, null, 'Carga manual');
       const f = { id: nuevoId(), profesional_id: prof, consultorio_id: p_consultorio, dia_semana: p_dia, horas: p_horas,
         precio_semanal: p_horas.reduce((s, h) => s + precioHora('fijo', h, p_desde), 0), estado: 'activo', desde: p_desde, hasta: null, expira_en: null, origen: 'panel' };
-      if (fechasFijo(f).some((d) => !libre(p_consultorio, d, p_horas))) return err('SIN_LUGAR', 'Alguna semana ya está ocupada en ese horario');
-      db.fijos.push(f); ocuparFijo(f); return f.id;
+      // Como en la base (31): los días sin cobro de ese día de la semana quedan como excepción, y un bloqueo no frena el fijo
+      const sc = rpcs.dias_sin_cobro().map((d) => d.fecha).filter((d) => d >= p_desde && diaSemana(d) === p_dia);
+      const esBloqueo = (d) => p_horas.every((h) => db.ocupaciones.get(key(p_consultorio, d, h))?.bloqueo_id);
+      if (fechasFijo(f).some((d) => !sc.includes(d) && !esBloqueo(d) && !libre(p_consultorio, d, p_horas))) return err('SIN_LUGAR', 'Alguna semana ya está ocupada en ese horario');
+      db.fijos.push(f);
+      for (const d of sc) db.fijo_excepciones.push({ fijo_id: f.id, fecha: d, motivo: 'Sin cobro' });
+      ocuparFijo(f); return f.id;
     },
     modificar_fijo({ p_fijo_id, p_consultorio, p_horas, p_desde }) {
       const f = db.fijos.find((x) => x.id === p_fijo_id);

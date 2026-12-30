@@ -1185,7 +1185,8 @@ function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', lib
   // Semanas que quedan en el mes desde el primer día (igual que la cuenta del fijo en la base)
   const fechasDelMes = (desde) => { const out = []; for (let d = desde; d.slice(0, 7) === desde.slice(0, 7); d = sumarDias(d, 7)) out.push(d); return out; };
   const sacadas = new Set(); // semanas que no reserva (quedan libres y no se cobran)
-  const semanasElegidas = (f) => fechasDelMes(f).filter((d) => !sacadas.has(d));
+  let sinCobro = new Map();   // 24, 25, 31, 1/1: esa semana el fijo no viene ni paga (lo pone la base sola)
+  const semanasElegidas = (f) => fechasDelMes(f).filter((d) => !sacadas.has(d) && !sinCobro.has(d));
   // "3 h × $8.500" (o mañana y tarde por separado si cambia el valor hora)
   const detalleValorHora = (hs, f) => {
     const g = new Map();
@@ -1200,10 +1201,12 @@ function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', lib
     const fechas = fechasDelMes(f);
     for (const d of [...sacadas]) if (!fechas.includes(d)) sacadas.delete(d);
     $('#n-semanas-label').textContent = `Semanas de ${MESES[Number(f.slice(5, 7)) - 1]}`;
-    $('#n-semanas').innerHTML = fechas.map((d, i) => `<button type="button" class="chip" style="white-space:nowrap" data-sem="${d}" aria-pressed="${!sacadas.has(d)}">Semana ${i + 1} · ${fechaCorta(d)}</button>`).join('');
+    $('#n-semanas').innerHTML = fechas.map((d, i) => (sinCobro.has(d)
+      ? `<button type="button" class="chip" style="white-space:nowrap" disabled aria-pressed="false" title="Día sin cobro">Semana ${i + 1} · ${fechaCorta(d)} · ${esc(sinCobro.get(d))}, sin cobro</button>`
+      : `<button type="button" class="chip" style="white-space:nowrap" data-sem="${d}" aria-pressed="${!sacadas.has(d)}">Semana ${i + 1} · ${fechaCorta(d)}</button>`)).join('');
     $$('#n-semanas [data-sem]').forEach((b) => (b.onclick = () => {
       const d = b.dataset.sem;
-      if (!sacadas.has(d) && semanasElegidas(f).length === 1) return toast('Tiene que quedar al menos una semana.');
+      if (!sacadas.has(d) && semanasElegidas(f).length === 1) return toast('Tiene que quedar al menos una semana que pague.');
       sacadas.has(d) ? sacadas.delete(d) : sacadas.add(d);
       recalcular();
     }));
@@ -1228,6 +1231,10 @@ function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', lib
   };
   const recalcular = async () => {
     const f = $('#n-fecha').value;
+    if (!sinCobro.cargado && esFijo()) {
+      try { sinCobro = new Map(((await llamar('dias_sin_cobro', {})) || []).map((d) => [d.fecha, (d.cierre || '').replace(/^Sin cobro:?\s*/, '') || 'feriado'])); } catch { /* sigue sin marcar */ }
+      sinCobro.cargado = true;
+    }
     $('#n-dia').textContent = esFijo() && f ? (diaSemana(f) === 7 ? 'Los domingos está cerrado' : `Todos los ${DIAS[diaSemana(f)].toLowerCase()}`) : '';
     pintarSemanas(f);
     const hs = horasElegidas();
@@ -1286,7 +1293,7 @@ function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', lib
           p_dia: diaSemana(f), p_horas: hs, p_desde: f,
         });
         // Semanas que no reserva: quedan libres y no se cobran
-        for (const d of fechasDelMes(f).filter((x) => sacadas.has(x))) {
+        for (const d of fechasDelMes(f).filter((x) => sacadas.has(x) && !sinCobro.has(x))) {
           await aparte('liberar_fijo_fecha', { p_fijo_id: id, p_fecha: d, p_motivo: 'No reservó esa semana' }, `la semana del ${fechaCorta(d)}`);
         }
         if (pagado < aPagar && $('#n-hasta').value) {

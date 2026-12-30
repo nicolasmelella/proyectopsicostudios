@@ -5,6 +5,7 @@
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MEDIO = { transferencia: 'Transferencia', efectivo: 'Efectivo', mercadopago: 'Mercado Pago', otro: 'Otro' };
 const DIAS_N = { lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
+import { esDemo } from './comun.js';
 export const normal = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 const sumar = (f, n) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -99,22 +100,81 @@ export function interpretar(texto, { hoy, profesionales = [], consultorios = [],
   }
 
   // Quién: alguien que ya vino (por nombre completo o por un nombre/apellido que no se repita)
-  const tn = normal(orig);
-  let prof = profesionales.find((p) => tn.includes(normal(p.nombre)));
-  if (!prof) {
-    const palabras = new Set(tn.split(/[^a-zñ]+/).filter((w) => w.length >= 3));
-    const cand = profesionales.filter((p) => normal(p.nombre).split(' ').some((w) => w.length >= 3 && palabras.has(w)));
-    if (cand.length === 1) prof = cand[0];
-    else if (cand.length > 1) out.parecidos = cand.slice(0, 4).map((p) => p.nombre);
-  }
+  const { prof, parecidos } = buscarPersona(orig, profesionales);
+  if (parecidos) out.parecidos = parecidos;
   if (prof) { out.nombre = prof.nombre; out.profesional = prof; if (!out.whatsapp) out.whatsapp = prof.whatsapp || undefined; }
   else {
     // Si no existe: las primeras palabras con mayúscula o antes del día/hora
-    const corte = orig.split(/\s+(?:el|los|de|desde|a|hoy|mañana|manana|pasado|fijo|lunes|martes|miércoles|miercoles|jueves|viernes|s[aá]bados?|consultorio|c\d|\d)\b/i)[0];
+    const corte = orig.split(/\s+(?:el|los|las|todos|todas|cada|para|de|desde|a|hoy|mañana|manana|pasado|fijo|lunes|martes|miércoles|miercoles|jueves|viernes|s[aá]bados?|consultorio|c\d|\d)\b/i)[0];
     const nom = corte.replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñÜü' ]/g, ' ').trim().split(/\s+/).slice(0, 3).join(' ');
     if (nom && nom.length >= 3 && !/^(ya|no|hoy|el|la|sin|solo|paga|pago|pagó|consultorio|semana)$/i.test(nom.split(' ')[0])) out.nombre = nom.split(' ').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
   }
   return out;
+}
+
+// Busca a alguien que ya vino en un texto: nombre completo, o un nombre/apellido que no se repita
+export function buscarPersona(texto, profesionales = []) {
+  const tn = normal(texto);
+  const prof = profesionales.find((p) => tn.includes(normal(p.nombre)));
+  if (prof) return { prof };
+  const palabras = new Set(tn.split(/[^a-zñ]+/).filter((w) => w.length >= 3));
+  const cand = profesionales.filter((p) => normal(p.nombre).split(' ').some((w) => w.length >= 3 && palabras.has(w)));
+  if (cand.length === 1) return { prof: cand[0] };
+  return cand.length > 1 ? { parecidos: cand.slice(0, 4).map((p) => p.nombre) } : {};
+}
+
+// Lo que devuelve la IA (cargar-ia) → el mismo formato que interpretar()
+export function desdeIA(x, { profesionales = [], consultorios = [] }) {
+  const out = {};
+  if (x.nombre) {
+    const { prof, parecidos } = buscarPersona(x.nombre, profesionales);
+    if (prof) { out.nombre = prof.nombre; out.profesional = prof; out.whatsapp = prof.whatsapp || undefined; }
+    else { out.nombre = x.nombre; if (parecidos) out.parecidos = parecidos; }
+  }
+  if (x.whatsapp) out.whatsapp = x.whatsapp;
+  if (x.modo) out.modo = x.modo;
+  if (x.fecha) { out.fecha = x.fecha; out.dia = diaDe(x.fecha); if (out.dia === 7) { out.domingo = true; delete out.dia; } }
+  if (x.horas) out.horas = x.horas;
+  if (x.consultorio) { const c = x.consultorio === 6 ? consultorios.find((k) => normal(k.nombre).includes('salon')) : consultorios.find((k) => numeros(k.nombre)[0] === x.consultorio); if (c) out.consultorio = c.id; }
+  if (x.pago !== null && x.pago !== undefined) out.pago = x.pago;
+  if (x.medio) out.medio = x.medio;
+  if (x.hasta) out.hasta = x.hasta;
+  if (x.sin_semanas) out.sinSemanas = x.sin_semanas;
+  if (x.solo_semanas) out.soloSemanas = x.solo_semanas;
+  return out;
+}
+
+// Primero la IA (si está); si no responde a tiempo o falla, las reglas
+async function entender(sb, texto, borrador, ctx) {
+  if (!esDemo()) {
+    try {
+      const b = borrador ? { nombre: borrador.nombre, modo: borrador.modo, fecha: borrador.fecha, horas: borrador.horas, pago: borrador.pago } : null;
+      const espera = new Promise((_, no) => setTimeout(() => no(new Error('tarde')), 9000));
+      const { data, error } = await Promise.race([sb.functions.invoke('cargar-ia', { body: { texto: texto.slice(0, 400), borrador: b } }), espera]);
+      if (!error && data && 'horas' in data && 'nombre' in data) return { ...desdeIA(data, ctx), con: 'ia' };
+    } catch { /* sigue con las reglas */ }
+  }
+  return { ...interpretar(texto, ctx), con: 'reglas' };
+}
+
+// Varios días en una frase ("los viernes de 6 a 7 y los lunes de 5 a 6"): un horario por día.
+// Lo común (quién, fijo, pago) sale de la frase entera; día, horas y consultorio de cada parte.
+export function partirPorDias(texto, ctx) {
+  const re = /\b(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?)\b/gi;
+  const pos = [...texto.matchAll(re)].map((m) => m.index);
+  if (pos.length < 2) return null;
+  const prefijo = texto.slice(0, pos[0]);
+  const partes = pos.map((p, i) => texto.slice(p, pos[i + 1] ?? texto.length).replace(/\s*,?\s*\by\s*(los|las|el|la)?\s*$/i, ''));
+  if (!partes.every((x) => /\d/.test(x))) return null;
+  const comun = interpretar(texto, ctx);
+  return partes.map((x) => {
+    const cada = interpretar(prefijo + ' ' + x, ctx);
+    const out = { ...comun };
+    for (const k of ['fecha', 'dia', 'horas', 'domingo', 'consultorio', 'sinSemanas', 'soloSemanas', 'cantSemanas']) {
+      if (cada[k] !== undefined) out[k] = cada[k]; else if (k !== 'consultorio') delete out[k];
+    }
+    return out;
+  });
 }
 
 // Junta lo que se entendió ahora con lo que ya estaba (para corregir escribiendo: "consultorio 2", "1134567890")
@@ -130,7 +190,7 @@ export function sumarAlBorrador(b, n) {
 // Pantalla (arriba de la Agenda)
 export function crearCargaEscribiendo(dep) {
   const { $, esc, pesos, rangos, fechaLarga, fechaCorta, DIAS, st, llamar, sb, toast, alGuardar, abrirFormulario } = dep;
-  let borrador = null, resumen = null, precios = null;
+  let borrador = null, resumen = null, precios = null, sinCobro = null, cola = [];
   const caja = $('#carga-ia');
   if (!caja) return;
   const resp = $('#ci-resp'), txt = $('#ci-texto');
@@ -159,6 +219,10 @@ export function crearCargaEscribiendo(dep) {
 
     // Semanas (fijo): todas las del primer mes, menos las que se sacan
     let semanas = [];
+    if (!sinCobro) {
+      try { sinCobro = new Map(((await llamar('dias_sin_cobro', {})) || []).map((d) => [d.fecha, (d.cierre || 'Sin cobro').replace(/^Sin cobro:?\s*/, '') || 'sin cobro'])); }
+      catch { sinCobro = new Map(); }
+    }
     if (modo === 'fijo' && fecha) {
       const todas = semanasDe(fecha);
       semanas = todas.filter((_, i) => (b.soloSemanas ? b.soloSemanas.includes(i + 1) : b.cantSemanas ? i < b.cantSemanas : !(b.sinSemanas || []).includes(i + 1)));
@@ -168,7 +232,8 @@ export function crearCargaEscribiendo(dep) {
     let consultorio = b.consultorio, ocupado = [], libres = [], elegidoSolo = false;
     if (fecha && b.horas?.length && !avisos.length) {
       const fechas = modo === 'fijo' ? semanas : [fecha];
-      const filas = (await llamar('agenda', { p_desde: fechas[0], p_hasta: fechas[fechas.length - 1] })).filter((f) => f.tipo !== 'liberado' && fechas.includes(f.fecha) && b.horas.includes(f.hora));
+      const filas = (await llamar('agenda', { p_desde: fechas[0], p_hasta: fechas[fechas.length - 1] })).filter((f) => f.tipo !== 'liberado' && fechas.includes(f.fecha) && b.horas.includes(f.hora)
+        && !(modo === 'fijo' && f.tipo === 'bloqueo' && sinCobro.has(f.fecha)));   // el día sin cobro no frena el fijo: esa semana se saltea
       const ocupa = (c) => filas.filter((f) => f.consultorio_id === c);
       const activos = st.consultorios.filter((c) => c.activo);
       libres = activos.filter((c) => !ocupa(c.id).length);
@@ -186,7 +251,7 @@ export function crearCargaEscribiendo(dep) {
       for (const h of b.horas) { const v = precioDe(h, fecha, modo); const k = franja(h) + '|' + v; g.set(k, (g.get(k) || 0) + 1); }
       detalle = [...g.entries()].map(([k, n]) => { const [fr, v] = k.split('|'); return `${n} h${g.size > 1 ? (fr === 'manana' ? ' mañana' : ' tarde') : ''} × ${pesos(Number(v))}`; }).join(' + ');
       semanal = b.horas.reduce((t, h) => t + precioDe(h, fecha, modo), 0);
-      aPagar = modo === 'fijo' ? semanal * semanas.length : semanal;
+      aPagar = modo === 'fijo' ? semanal * semanas.filter((d) => !sinCobro.has(d)).length : semanal;
     }
     const pagado = b.pago === 'todo' ? aPagar : Math.min(Number(b.pago) || 0, aPagar || Infinity);
     const hasta = modo === 'fijo' && pagado < aPagar ? (b.hasta || (fecha && fecha > dep.hoyAR() ? fecha : dep.hoyAR())) : null;
@@ -198,13 +263,13 @@ export function crearCargaEscribiendo(dep) {
     const quien = !b.nombre ? '—' : b.profesional ? `${esc(b.nombre)} <span class="quien-ok">✓ ya vino</span>`
       : `${esc(b.nombre)} <span class="pill pill-alerta">nueva/o</span>`;
     const libresTxt = libres.filter((c) => c.id !== consultorio).slice(0, 4).map((c) => esc(c.nombre)).join(', ');
-    let html = `<div class="ci-card"><p class="ci-tit">${modo === 'fijo' ? 'Horario fijo' : 'Reserva por horas'}</p>
+    let html = `<div class="ci-card"><p class="ci-tit">${modo === 'fijo' ? 'Horario fijo' : 'Reserva por horas'}${b.con === 'ia' ? ' <span class="ci-con">✦ entendido con IA</span>' : ''}</p>
       ${fila('Quién', quien, !b.nombre)}
       ${b.whatsapp ? fila('WhatsApp', esc(b.whatsapp)) : ''}
       ${fila(modo === 'fijo' ? 'Día' : 'Fecha', fecha ? (modo === 'fijo' ? `Todos los ${DIAS[dep.diaSemana(fecha)].toLowerCase()}, desde el ${fechaCorta(fecha)}` : fechaLarga(fecha)) : '—', !fecha)}
       ${fila('Horario', b.horas?.length ? rangos(b.horas) : '—', !b.horas?.length)}
       ${fila('Consultorio', consultorio ? esc(consNombre(consultorio)) + (elegidoSolo ? ' <span class="ayuda">(el primero libre)</span>' : '') : '—', !consultorio || ocupado.length)}
-      ${modo === 'fijo' && fecha ? fila(`Semanas de ${MESES[Number(fecha.slice(5, 7)) - 1]}`, semanas.map((d) => fechaCorta(d)).join(', ')) : ''}
+      ${modo === 'fijo' && fecha ? fila(`Semanas de ${MESES[Number(fecha.slice(5, 7)) - 1]}`, semanas.map((d) => (sinCobro.has(d) ? `<s>${fechaCorta(d)}</s> <span class="ayuda">(${esc(sinCobro.get(d))}: no viene ni paga)</span>` : fechaCorta(d))).join(', ')) : ''}
       ${detalle ? fila('Valor hora', `${detalle} = ${pesos(semanal)}${modo === 'fijo' ? ' por semana' : ''}`) : ''}
       ${aPagar ? fila(modo === 'fijo' ? `Total ${MESES[Number(fecha.slice(5, 7)) - 1]}` : 'Total', pesos(aPagar)) : ''}
       ${aPagar ? fila('Pago', pagado >= aPagar ? `<span class="pill pill-ok">Pagó todo</span> · ${esc(MEDIO[resumen.medio] || resumen.medio)}` : pagado ? `Pagó ${pesos(pagado)} · falta ${pesos(aPagar - pagado)}` : '<span class="pill pill-alerta">Sin pagar</span>') : ''}
@@ -219,7 +284,7 @@ export function crearCargaEscribiendo(dep) {
         <button class="btn btn-acento" data-ci="guardar" ${resumen.listo ? '' : 'disabled'}>${modo === 'fijo' ? 'Guardar horario fijo' : 'Guardar reserva'}</button>
         <button class="btn btn-borde" data-ci="form">Abrir en el formulario</button>
         <button class="btn btn-borde" data-ci="cancelar">Cancelar</button></div></div>`;
-    resp.querySelectorAll('.ci-bot').forEach((n) => n.remove()); // queda solo el resumen al día
+    resp.querySelectorAll('.ci-bot').forEach((n) => n.querySelector('.ci-card') && n.remove()); // queda solo el resumen al día
     burbuja('bot', html);
     const card = resp.lastElementChild;
     card.querySelector('[data-ci="guardar"]').onclick = (e) => guardar(e.currentTarget);
@@ -246,15 +311,22 @@ export function crearCargaEscribiendo(dep) {
       } else {
         await llamar('cargar_reserva', { p_nombre: r.nombre, p_whatsapp: r.whatsapp, p_consultorio: r.consultorio, p_fecha: r.fecha, p_horas: b.horas, p_monto_pagado: r.pagado, p_medio: r.medio });
       }
-      limpiar(`✓ Guardado: ${esc(r.nombre.split(' ')[0])}, ${r.modo === 'fijo' ? 'fijo de los ' + DIAS[dep.diaSemana(r.fecha)].toLowerCase() : fechaCorta(r.fecha)}, ${rangos(b.horas)}, ${esc(consNombre(r.consultorio))}.`, true);
+      const listo = `✓ Guardado: ${esc(r.nombre.split(' ')[0])}, ${r.modo === 'fijo' ? 'fijo de los ' + DIAS[dep.diaSemana(r.fecha)].toLowerCase() : fechaCorta(r.fecha)}, ${rangos(b.horas)}, ${esc(consNombre(r.consultorio))}.`;
+      const siguiente = cola.shift(), quedan = [...cola];
+      limpiar(listo, true);
       await alGuardar(r.fecha);
+      if (siguiente) {
+        cola = quedan; borrador = { ...siguiente, whatsapp: siguiente.whatsapp || r.whatsapp };
+        burbuja('bot', '<p class="ayuda">Ahora el siguiente horario:</p>');
+        await armar();
+      }
     } catch (err) {
       btn.disabled = false; btn.textContent = 'Guardar';
       burbuja('bot', `<p class="aviso aviso-error chico">No se pudo guardar: ${esc(dep.mensajeError(err))}</p>`);
     }
   }
   function limpiar(msg, ok) {
-    borrador = null; resumen = null; resp.innerHTML = '';
+    borrador = null; resumen = null; cola = []; resp.innerHTML = '';
     if (msg) burbuja('bot', `<p class="${ok ? 'ci-ok' : 'ayuda'}">${msg}</p>`);
   }
   async function enviar() {
@@ -264,7 +336,16 @@ export function crearCargaEscribiendo(dep) {
     if (!borrador) resp.innerHTML = '';
     burbuja('yo', esc(texto));
     const ctx = { hoy: dep.hoyAR(), profesionales: st.profesionales, consultorios: st.consultorios, apertura: Number(st.cfg.hora_apertura || 8) };
-    const nuevo = interpretar(texto, ctx);
+    $('#ci-ir').disabled = true;
+    const varios = !borrador ? partirPorDias(texto, ctx) : null;
+    if (varios) {
+      $('#ci-ir').disabled = false;
+      [borrador, ...cola] = varios;
+      burbuja('bot', `<p class="ayuda">Son ${varios.length} horarios. Te muestro el primero; cuando lo guardes sigo con el otro.</p>`);
+      try { await armar(); } catch (err) { burbuja('bot', `<p class="aviso aviso-error chico">${esc(dep.mensajeError(err))}</p>`); }
+      return;
+    }
+    const nuevo = await entender(sb, texto, borrador, ctx).finally(() => { $('#ci-ir').disabled = false; });
     // Otra persona con día u horario: es una reserva nueva, no una corrección
     const esOtra = borrador && nuevo.nombre && nuevo.nombre !== borrador.nombre && (nuevo.fecha || nuevo.horas);
     if (esOtra) resp.querySelectorAll('.ci-msg').forEach((n, i, todos) => i < todos.length - 1 && n.remove());
