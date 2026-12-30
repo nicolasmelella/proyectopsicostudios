@@ -40,3 +40,4 @@ node --experimental-strip-types --no-warnings pruebas/probar_envio_avisos.mjs
 node --experimental-strip-types --no-warnings pruebas/probar_equipo_admin.mjs
 node --experimental-strip-types --no-warnings pruebas/probar_asistente.mjs
 node --experimental-strip-types --no-warnings pruebas/probar_bianki.mjs
+node --experimental-strip-types --no-warnings pruebas/probar_cargar_ia.mjs

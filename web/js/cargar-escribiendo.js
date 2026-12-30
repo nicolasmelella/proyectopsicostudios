@@ -5,6 +5,7 @@
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const MEDIO = { transferencia: 'Transferencia', efectivo: 'Efectivo', mercadopago: 'Mercado Pago', otro: 'Otro' };
 const DIAS_N = { lunes: 1, martes: 2, miercoles: 3, jueves: 4, viernes: 5, sabado: 6 };
+import { esDemo } from './comun.js';
 export const normal = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 const sumar = (f, n) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -99,14 +100,8 @@ export function interpretar(texto, { hoy, profesionales = [], consultorios = [],
   }
 
   // Quién: alguien que ya vino (por nombre completo o por un nombre/apellido que no se repita)
-  const tn = normal(orig);
-  let prof = profesionales.find((p) => tn.includes(normal(p.nombre)));
-  if (!prof) {
-    const palabras = new Set(tn.split(/[^a-zñ]+/).filter((w) => w.length >= 3));
-    const cand = profesionales.filter((p) => normal(p.nombre).split(' ').some((w) => w.length >= 3 && palabras.has(w)));
-    if (cand.length === 1) prof = cand[0];
-    else if (cand.length > 1) out.parecidos = cand.slice(0, 4).map((p) => p.nombre);
-  }
+  const { prof, parecidos } = buscarPersona(orig, profesionales);
+  if (parecidos) out.parecidos = parecidos;
   if (prof) { out.nombre = prof.nombre; out.profesional = prof; if (!out.whatsapp) out.whatsapp = prof.whatsapp || undefined; }
   else {
     // Si no existe: las primeras palabras con mayúscula o antes del día/hora
@@ -115,6 +110,51 @@ export function interpretar(texto, { hoy, profesionales = [], consultorios = [],
     if (nom && nom.length >= 3 && !/^(ya|no|hoy|el|la|sin|solo|paga|pago|pagó|consultorio|semana)$/i.test(nom.split(' ')[0])) out.nombre = nom.split(' ').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
   }
   return out;
+}
+
+// Busca a alguien que ya vino en un texto: nombre completo, o un nombre/apellido que no se repita
+export function buscarPersona(texto, profesionales = []) {
+  const tn = normal(texto);
+  const prof = profesionales.find((p) => tn.includes(normal(p.nombre)));
+  if (prof) return { prof };
+  const palabras = new Set(tn.split(/[^a-zñ]+/).filter((w) => w.length >= 3));
+  const cand = profesionales.filter((p) => normal(p.nombre).split(' ').some((w) => w.length >= 3 && palabras.has(w)));
+  if (cand.length === 1) return { prof: cand[0] };
+  return cand.length > 1 ? { parecidos: cand.slice(0, 4).map((p) => p.nombre) } : {};
+}
+
+// Lo que devuelve la IA (cargar-ia) → el mismo formato que interpretar()
+export function desdeIA(x, { profesionales = [], consultorios = [] }) {
+  const out = {};
+  if (x.nombre) {
+    const { prof, parecidos } = buscarPersona(x.nombre, profesionales);
+    if (prof) { out.nombre = prof.nombre; out.profesional = prof; out.whatsapp = prof.whatsapp || undefined; }
+    else { out.nombre = x.nombre; if (parecidos) out.parecidos = parecidos; }
+  }
+  if (x.whatsapp) out.whatsapp = x.whatsapp;
+  if (x.modo) out.modo = x.modo;
+  if (x.fecha) { out.fecha = x.fecha; out.dia = diaDe(x.fecha); if (out.dia === 7) { out.domingo = true; delete out.dia; } }
+  if (x.horas) out.horas = x.horas;
+  if (x.consultorio) { const c = x.consultorio === 6 ? consultorios.find((k) => normal(k.nombre).includes('salon')) : consultorios.find((k) => numeros(k.nombre)[0] === x.consultorio); if (c) out.consultorio = c.id; }
+  if (x.pago !== null && x.pago !== undefined) out.pago = x.pago;
+  if (x.medio) out.medio = x.medio;
+  if (x.hasta) out.hasta = x.hasta;
+  if (x.sin_semanas) out.sinSemanas = x.sin_semanas;
+  if (x.solo_semanas) out.soloSemanas = x.solo_semanas;
+  return out;
+}
+
+// Primero la IA (si está); si no responde a tiempo o falla, las reglas
+async function entender(sb, texto, borrador, ctx) {
+  if (!esDemo()) {
+    try {
+      const b = borrador ? { nombre: borrador.nombre, modo: borrador.modo, fecha: borrador.fecha, horas: borrador.horas, pago: borrador.pago } : null;
+      const espera = new Promise((_, no) => setTimeout(() => no(new Error('tarde')), 9000));
+      const { data, error } = await Promise.race([sb.functions.invoke('cargar-ia', { body: { texto: texto.slice(0, 400), borrador: b } }), espera]);
+      if (!error && data && 'horas' in data && 'nombre' in data) return { ...desdeIA(data, ctx), con: 'ia' };
+    } catch { /* sigue con las reglas */ }
+  }
+  return { ...interpretar(texto, ctx), con: 'reglas' };
 }
 
 // Junta lo que se entendió ahora con lo que ya estaba (para corregir escribiendo: "consultorio 2", "1134567890")
@@ -198,7 +238,7 @@ export function crearCargaEscribiendo(dep) {
     const quien = !b.nombre ? '—' : b.profesional ? `${esc(b.nombre)} <span class="quien-ok">✓ ya vino</span>`
       : `${esc(b.nombre)} <span class="pill pill-alerta">nueva/o</span>`;
     const libresTxt = libres.filter((c) => c.id !== consultorio).slice(0, 4).map((c) => esc(c.nombre)).join(', ');
-    let html = `<div class="ci-card"><p class="ci-tit">${modo === 'fijo' ? 'Horario fijo' : 'Reserva por horas'}</p>
+    let html = `<div class="ci-card"><p class="ci-tit">${modo === 'fijo' ? 'Horario fijo' : 'Reserva por horas'}${b.con === 'ia' ? ' <span class="ci-con">✦ entendido con IA</span>' : ''}</p>
       ${fila('Quién', quien, !b.nombre)}
       ${b.whatsapp ? fila('WhatsApp', esc(b.whatsapp)) : ''}
       ${fila(modo === 'fijo' ? 'Día' : 'Fecha', fecha ? (modo === 'fijo' ? `Todos los ${DIAS[dep.diaSemana(fecha)].toLowerCase()}, desde el ${fechaCorta(fecha)}` : fechaLarga(fecha)) : '—', !fecha)}
@@ -264,7 +304,8 @@ export function crearCargaEscribiendo(dep) {
     if (!borrador) resp.innerHTML = '';
     burbuja('yo', esc(texto));
     const ctx = { hoy: dep.hoyAR(), profesionales: st.profesionales, consultorios: st.consultorios, apertura: Number(st.cfg.hora_apertura || 8) };
-    const nuevo = interpretar(texto, ctx);
+    $('#ci-ir').disabled = true;
+    const nuevo = await entender(sb, texto, borrador, ctx).finally(() => { $('#ci-ir').disabled = false; });
     // Otra persona con día u horario: es una reserva nueva, no una corrección
     const esOtra = borrador && nuevo.nombre && nuevo.nombre !== borrador.nombre && (nuevo.fecha || nuevo.horas);
     if (esOtra) resp.querySelectorAll('.ci-msg').forEach((n, i, todos) => i < todos.length - 1 && n.remove());
