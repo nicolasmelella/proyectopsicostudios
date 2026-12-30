@@ -720,19 +720,19 @@ function pantallaPago(p, nombre = '') {
         <p class="ayuda centro">Tarjeta de débito, crédito o dinero en cuenta. Se confirma al instante.</p>
         <div id="aviso-mp" class="aviso aviso-error oculto" role="alert"></div>` : `
         <ol class="pasos-pago">
-          <li><span>1</span><div>Tocá <strong>Enviar reserva por WhatsApp</strong>: nos llega tu pedido con los datos para transferir.</div></li>
-          <li><span>2</span><div>Transferí <strong>${pesos(monto)}</strong>.</div></li>
+          <li><span>1</span><div>${hayDatos ? 'Copiá el alias de abajo y transferí' : 'Transferí'} <strong>${pesos(monto)}</strong> desde tu banco o billetera.</div></li>
+          <li><span>2</span><div>Tocá <strong>Enviar reserva por WhatsApp</strong>: nos llega tu pedido.</div></li>
           <li><span>3</span><div>Mandá la captura de la transferencia <strong>en ese mismo chat</strong>. Te confirmamos por ahí.</div></li>
         </ol>
-        <a class="btn btn-wa btn-bloque btn-subir" id="enviar-wa" target="_blank" rel="noopener" href="${linkWhatsApp(waEquipo(), textoWa(monto))}">${ICONO.wa}<span>Enviar reserva por WhatsApp</span></a>
-        <p class="ayuda centro" style="margin-bottom:1em"><strong>La reserva se confirma cuando recibimos el comprobante.</strong>${!pagado && p.expira_en
-          ? `<br>El horario queda guardado ${minutosGuardado(p.expira_en)}: si en ese tiempo no llega el pago, se libera para otra persona.` : ''}</p>
-        ${hayDatos ? `<p class="cuenta-titulo">Datos para transferir <span>(también te llegan en el chat)</span></p><div class="cuenta-datos">
+        ${hayDatos ? `<p class="cuenta-titulo">Transferí a esta cuenta <span>(es la única para pagar)</span></p><div class="cuenta-datos">
             ${fila('Monto', pesos(monto), String(monto), false)}
             ${configurado(estado.cfg.alias_transferencia) ? fila('Alias', estado.cfg.alias_transferencia, estado.cfg.alias_transferencia, true) : ''}
             ${configurado(estado.cfg.cvu_transferencia) ? fila('CVU', estado.cfg.cvu_transferencia, estado.cfg.cvu_transferencia, false) : ''}
             ${configurado(estado.cfg.titular_transferencia) ? fila('Titular', estado.cfg.titular_transferencia, null, false) : ''}
           </div>` : `<p class="aviso aviso-info">Te pasamos los datos para transferir por WhatsApp.</p>`}
+        <a class="btn btn-wa btn-bloque btn-subir" id="enviar-wa" target="_blank" rel="noopener" href="${linkWhatsApp(waEquipo(), textoWa(monto))}">${ICONO.wa}<span>Enviar reserva por WhatsApp</span></a>
+        <p class="ayuda centro" style="margin-bottom:1em"><strong>La reserva se confirma cuando recibimos el comprobante.</strong>${!pagado && p.expira_en
+          ? `<br>El horario queda guardado ${minutosGuardado(p.expira_en)}: si en ese tiempo no llega el pago, se libera para otra persona.` : ''}</p>
         ${!pagado ? bloqueYaTransferi() : ''}`}`;
     document.querySelectorAll('[data-cuanto]').forEach((b) => (b.onclick = () => { elegido.cuanto = b.dataset.cuanto; pintar(); $(`[data-cuanto="${elegido.cuanto}"]`).focus(); }));
     document.querySelectorAll('[data-medio]').forEach((b) => (b.onclick = () => { elegido.medio = b.dataset.medio; pintar(); $(`[data-medio="${elegido.medio}"]`).focus(); }));
@@ -856,11 +856,9 @@ function mensajeComprobante(p, nombre, monto, cuanto = 'sena') {
   const pago = p.tipo === 'fijo' ? `Primer mes: ${pesos(monto)}`
     : (p.pagado || 0) > 0 ? `Saldo: ${pesos(monto)}`
     : cuanto === 'total' ? `Pago el total: ${pesos(monto)}` : `Pago la seña: ${pesos(monto)} (total ${pesos(p.total)})`;
-  const datos = [configurado(c.alias_transferencia) ? `Alias: ${c.alias_transferencia}` : null,
-    configurado(c.cvu_transferencia) ? `CVU: ${c.cvu_transferencia}` : null,
-    configurado(c.titular_transferencia) ? `Titular: ${c.titular_transferencia}` : null].filter(Boolean);
+  const sinDatos = !configurado(c.alias_transferencia) && !configurado(c.cvu_transferencia);
   return [`Hola! Soy ${quien}. Reservé por la web (pedido #${p.pedido}):`, ...turnos.map((t) => `• ${t}`), pago,
-    ...(datos.length ? ['', 'Datos para transferir:', ...datos] : []), '', 'Ahora transfiero y te mando el comprobante por acá 👇'].join('\n');
+    '', sinDatos ? '¿Me pasan los datos para transferir?' : 'Te mando el comprobante de la transferencia por acá 👇'].join('\n');
 }
 
 // Cierre: después de mandar el comprobante por WhatsApp (porWa) o de subirlo acá
