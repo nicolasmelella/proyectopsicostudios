@@ -1,7 +1,7 @@
 // Prueba "Cargar escribiendo": las reglas del panel, la conversión de lo que devuelve la IA
 // y la función del servidor cargar-ia con Claude y la base simulados.
 import assert from 'node:assert/strict';
-import { interpretar, desdeIA, sumarAlBorrador } from '../web/js/cargar-escribiendo.js';
+import { interpretar, desdeIA, sumarAlBorrador, partirPorDias } from '../web/js/cargar-escribiendo.js';
 const ok = (m) => console.log('ok  · ' + m);
 const ctx = {
   hoy: '2026-12-30', apertura: 8,
@@ -23,6 +23,11 @@ r = interpretar('Paula viernes 15/1 de 14 a 17 c1 fijo, sin la semana 2, paga ha
 assert.deepEqual([r.sinSemanas.join(), r.hasta, r.whatsapp], ['2', '2027-01-15', '1123456789']); ok('semanas sacadas, fecha límite y WhatsApp con guiones');
 const b = sumarAlBorrador(interpretar('Lucía martes 9 a 11 c1', ctx), interpretar('consultorio 2', ctx));
 assert.deepEqual([b.consultorio, b.horas.join(), b.nombre], [20, '9,10', 'Lucía Fernández']); ok('corregir escribiendo solo cambia lo nuevo');
+
+const dos = partirPorDias('Carla Pérez todos los viernes de 6 a 7 y los lunes de 5 a 6 fijo, ya pagó', ctx);
+assert.deepEqual(dos.map((x) => [x.nombre, x.fecha, x.horas.join(), x.modo, x.pago]),
+  [['Carla Pérez', '2027-01-01', '18', 'fijo', 'todo'], ['Carla Pérez', '2027-01-04', '17', 'fijo', 'todo']]);
+assert.equal(partirPorDias('Lucía martes 9 a 11', ctx), null); ok('dos días en una frase: un horario por día, con lo común en los dos');
 
 // ---------- lo que devuelve la IA → mismo formato
 r = desdeIA({ nombre: 'lucia fernandez', whatsapp: null, modo: 'fijo', fecha: '2027-01-05', horas: [8, 9], consultorio: 6, pago: 0, medio: null, hasta: '2027-01-05', sin_semanas: [2], solo_semanas: null }, ctx);

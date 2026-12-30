@@ -34,7 +34,8 @@ psql -q -d psicostudios_prueba -v ON_ERROR_STOP=1 \
   -f pruebas/probar_caja.sql \
   -f pruebas/probar_modificar_fijo.sql \
   -f pruebas/probar_dias_sin_cobro.sql \
-  -f pruebas/probar_fijo_sin_pagar.sql
+  -f pruebas/probar_fijo_sin_pagar.sql \
+  -f pruebas/probar_fijo_nuevo_sin_cobro.sql
 node --experimental-strip-types --no-warnings pruebas/probar_funciones.mjs
 node --experimental-strip-types --no-warnings pruebas/probar_envio_avisos.mjs
 node --experimental-strip-types --no-warnings pruebas/probar_equipo_admin.mjs
