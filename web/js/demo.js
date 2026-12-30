@@ -643,6 +643,14 @@ export function crearClienteDemo() {
       db.pagos.push({ id, reserva_id: p_reserva_id || null, fijo_id: p_fijo_id || null, periodo: p_periodo || null, monto: p_monto, medio: p_medio, pagado_en: hoy, anulado: false, creado_en: ahoraISO() });
       const r = p_reserva_id && db.reservas.find((x) => x.id === p_reserva_id);
       if (r && r.estado === 'pendiente' && pagado(r.id) >= sena(r.precio_total)) { r.estado = 'confirmada'; r.expira_en = null; }
+      const fj = p_fijo_id && db.fijos.find((x) => x.id === p_fijo_id);
+      if (fj && fj.pagar_hasta && p_periodo) {
+        const ini = p_periodo + '-01', fin = sumarDias(sumarDias(ini, 32).slice(0, 7) + '-01', -1);
+        let veces = 0;
+        for (let d = fj.desde > ini ? fj.desde : ini; d <= fin; d = sumarDias(d, 1)) if (diaSemana(d) === fj.dia_semana && !db.fijo_excepciones.some((e) => e.fijo_id === fj.id && e.fecha === d)) veces++;
+        const pagadoMes = db.pagos.filter((x) => x.fijo_id === fj.id && x.periodo === p_periodo && !x.anulado).reduce((s2, x) => s2 + x.monto, 0);
+        if (pagadoMes >= fj.precio_semanal * veces) fj.pagar_hasta = null;
+      }
       return id;
     },
     estado_pago_reserva({ p_reserva_id, p_token }) {
@@ -765,6 +773,12 @@ export function crearClienteDemo() {
     rechazar_fijo({ p_fijo_id }) {
       const f = db.fijos.find((x) => x.id === p_fijo_id); f.estado = 'rechazado';
       for (const [k, o] of db.ocupaciones) if (o.fijo_id === f.id) db.ocupaciones.delete(k);
+    },
+    // Fijo reservado sin pagar: hasta qué día puede pagar (supabase: pendiente de crear)
+    fijo_pagar_hasta({ p_fijo_id, p_fecha }) {
+      const f = db.fijos.find((x) => x.id === p_fijo_id);
+      if (!f) return err('NO_ENCONTRADO', 'No existe ese fijo');
+      f.pagar_hasta = p_fecha;
     },
     dar_baja_fijo({ p_fijo_id, p_desde }) {
       const f = db.fijos.find((x) => x.id === p_fijo_id); const desde = p_desde || hoy;

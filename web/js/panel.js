@@ -97,11 +97,13 @@ const horasDelDia = () => {
 };
 const sena = (total) => Math.ceil((total * Number(st.cfg.porcentaje_sena || 50)) / 100);
 
-// "¿A quién le pagaron?" (la lista sale de Precios y ajustes)
+// "¿A quién le pagaron?" ya no se pregunta al cobrar: ahora todo entra a una única cuenta de Mercado Pago.
+// La lista (Precios y ajustes) se sigue usando en Caja, para los gastos.
+const PREGUNTAR_QUIEN_COBRO = false;
 const quienesCobran = () => String(st.cfg.quienes_cobran || '').split(',').map((x) => x.trim()).filter(Boolean);
 function campoRecibio(id) {
   const lista = quienesCobran();
-  if (!lista.length) return '';
+  if (!PREGUNTAR_QUIEN_COBRO || !lista.length) return '';
   return `<div class="campo"><label>¿A quién le pagaron?</label><div class="grupo-grande" id="${id}">${lista.map((x) =>
     `<button type="button" class="chip" data-recibio="${esc(x)}" aria-pressed="false">${esc(x)}</button>`).join('')}</div></div>`;
 }
@@ -115,7 +117,7 @@ function conectarRecibio(id) {
   }));
   return () => elegido;
 }
-const faltaRecibio = (elegido) => quienesCobran().length > 0 && !elegido;
+const faltaRecibio = (elegido) => PREGUNTAR_QUIEN_COBRO && quienesCobran().length > 0 && !elegido;
 
 // Comentarios del equipo ("algo a tener en cuenta"); solo los ve el equipo
 function bloqueComentario(texto, ayuda) {
@@ -1148,6 +1150,8 @@ function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', lib
         <div class="campo"><label for="n-cons">Consultorio</label><select id="n-cons">${consOpts(consultorio)}</select></div>
       </div>
       <div class="campo"><label>Horas</label>${selectorHoras(horas)}</div>
+      <div class="campo oculto" id="n-semanas-campo"><label id="n-semanas-label">Semanas</label><div class="horas-sel" id="n-semanas"></div>
+        <div class="ayuda">Tocá una semana para sacarla: esa semana el horario queda libre y no se cobra.</div></div>
       <p class="aviso aviso-info chico" id="n-total">Elegí las horas.</p>
       <div class="fila2">
         <div class="campo"><label for="n-pagado">Pagó ahora ($)</label><input id="n-pagado" type="number" min="0" value="0">
@@ -1155,6 +1159,11 @@ function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', lib
         <div class="campo"><label for="n-medio">Medio</label><select id="n-medio">${medioOpts('transferencia')}</select></div>
       </div>
       <div class="oculto" id="n-recibio-campo">${campoRecibio('n-recibio')}</div>
+      <div class="sin-pagar oculto" id="n-sinpagar">
+        <p style="margin:0"><span class="pill pill-alerta" id="n-estado">Reservado sin pagar</span></p>
+        <div class="campo" style="margin:.6em 0 0"><label for="n-hasta">Tiene que pagar hasta</label><input id="n-hasta" type="date">
+          <div class="ayuda">El horario queda guardado. Si para esa fecha no pagó, te aparece en Pendientes para liberarlo o darle más tiempo.</div></div>
+      </div>
       <div class="campo"><label for="n-coment">Comentario (opcional)</label>
         <textarea id="n-coment" rows="2" maxlength="1000" placeholder="Algo a tener en cuenta (ej: necesita camilla)"></textarea></div>
       <p class="ayuda" id="n-ayuda"></p>
@@ -1169,43 +1178,78 @@ function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', lib
     return precios.find((p) => p.modalidad === mod && p.franja === franja && p.vigente_desde <= f)?.valor || 0;
   };
   // Semanas que quedan en el mes desde el primer día (igual que la cuenta del fijo en la base)
-  const semanasDelMes = (desde) => { let n = 0; for (let d = desde; d.slice(0, 7) === desde.slice(0, 7); d = sumarDias(d, 7)) n++; return n; };
+  const fechasDelMes = (desde) => { const out = []; for (let d = desde; d.slice(0, 7) === desde.slice(0, 7); d = sumarDias(d, 7)) out.push(d); return out; };
+  const sacadas = new Set(); // semanas que no reserva (quedan libres y no se cobran)
+  const semanasElegidas = (f) => fechasDelMes(f).filter((d) => !sacadas.has(d));
+  // "3 h × $8.500" (o mañana y tarde por separado si cambia el valor hora)
+  const detalleValorHora = (hs, f) => {
+    const g = new Map();
+    for (const h of hs) { const v = precioDe(h, f), franja = h < Number(st.cfg.hora_fin_manana) ? 'mañana' : 'tarde'; const k = franja + '|' + v; g.set(k, (g.get(k) || 0) + 1); }
+    const partes = [...g.entries()].map(([k, n]) => { const [franja, v] = k.split('|'); return `${n} h ${g.size > 1 ? franja + ' ' : ''}× <strong>${pesos(Number(v))}</strong>`; });
+    return partes.join(' + ');
+  };
+  const pintarSemanas = (f) => {
+    const campo = $('#n-semanas-campo');
+    campo.classList.toggle('oculto', !esFijo() || !f || diaSemana(f) === 7);
+    if (!esFijo() || !f) return;
+    const fechas = fechasDelMes(f);
+    for (const d of [...sacadas]) if (!fechas.includes(d)) sacadas.delete(d);
+    $('#n-semanas-label').textContent = `Semanas de ${MESES[Number(f.slice(5, 7)) - 1]}`;
+    $('#n-semanas').innerHTML = fechas.map((d, i) => `<button type="button" class="chip" style="white-space:nowrap" data-sem="${d}" aria-pressed="${!sacadas.has(d)}">Semana ${i + 1} · ${fechaCorta(d)}</button>`).join('');
+    $$('#n-semanas [data-sem]').forEach((b) => (b.onclick = () => {
+      const d = b.dataset.sem;
+      if (!sacadas.has(d) && semanasElegidas(f).length === 1) return toast('Tiene que quedar al menos una semana.');
+      sacadas.has(d) ? sacadas.delete(d) : sacadas.add(d);
+      recalcular();
+    }));
+  };
+  // Pagó menos que el total: queda reservado sin pagar, con fecha límite
+  const pintarSinPagar = () => {
+    const pagado = Number($('#n-pagado').value) || 0, f = $('#n-fecha').value;
+    const mostrar = esFijo() && aPagar > 0 && pagado < aPagar;
+    $('#n-sinpagar').classList.toggle('oculto', !mostrar);
+    if (!mostrar) return;
+    $('#n-estado').textContent = pagado > 0 ? `Reservado · pagó ${pesos(pagado)}, falta ${pesos(aPagar - pagado)}` : 'Reservado sin pagar';
+    if (!$('#n-hasta').dataset.tocado) $('#n-hasta').value = f && f > hoyAR() ? f : hoyAR();
+  };
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const pintarModo = () => {
     $$('#n-modo [data-modo]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.modo === modo));
     $('#n-fecha-label').textContent = esFijo() ? 'Primer día' : 'Día';
     $('#n-guardar').textContent = esFijo() ? 'Guardar horario fijo' : 'Guardar reserva';
     $('#n-ayuda').textContent = esFijo()
-      ? `Queda activo y ocupa ese horario todas las semanas. Por la tarde, ${st.cfg.min_horas_fijo_tarde || 2} horas seguidas como mínimo. El pago del mes también se puede registrar después, desde el fijo.`
+      ? `Ocupa ese horario todas las semanas (menos las que saques). Por la tarde, ${st.cfg.min_horas_fijo_tarde || 2} horas seguidas como mínimo. El pago se puede registrar después, desde Cobros.`
       : 'Con el pago total queda confirmada. Sin pago queda pendiente y no vence sola.';
   };
   const recalcular = async () => {
     const f = $('#n-fecha').value;
     $('#n-dia').textContent = esFijo() && f ? (diaSemana(f) === 7 ? 'Los domingos está cerrado' : `Todos los ${DIAS[diaSemana(f)].toLowerCase()}`) : '';
+    pintarSemanas(f);
     const hs = horasElegidas();
-    if (!hs.length || !f) { $('#n-total').textContent = 'Elegí las horas.'; $('#n-pago-todo').textContent = ''; aPagar = 0; return; }
+    if (!hs.length || !f) { $('#n-total').textContent = 'Elegí las horas.'; $('#n-pago-todo').textContent = ''; aPagar = 0; pintarSinPagar(); return; }
     if (!precios) {
       const { data } = await sb.from('precios').select('*').order('vigente_desde', { ascending: false });
       precios = data || [];
     }
     if (esFijo()) {
-      const semanal = hs.reduce((t, h) => t + precioDe(h, f), 0), n = semanasDelMes(f);
-      const suelto = hs.reduce((t, h) => t + (precios.find((p) => p.modalidad === 'suelta' && p.franja === (h < Number(st.cfg.hora_fin_manana) ? 'manana' : 'tarde') && p.vigente_desde <= f)?.valor || 0), 0);
+      const semanal = hs.reduce((t, h) => t + precioDe(h, f), 0), sem = semanasElegidas(f), n = sem.length;
       aPagar = semanal * n;
-      $('#n-total').innerHTML = `${rangos(hs)} · <strong>${pesos(semanal)}</strong> por semana`
-        + `<br>${MESES[Number(f.slice(5, 7)) - 1][0].toUpperCase() + MESES[Number(f.slice(5, 7)) - 1].slice(1)}: ${n} ${n === 1 ? 'semana' : 'semanas'} → <strong>${pesos(aPagar)}</strong>`
-        + (suelto > semanal ? ` · ahorra ${pesos((suelto - semanal) * n)} frente a horas sueltas` : '');
+      const mes = MESES[Number(f.slice(5, 7)) - 1];
+      $('#n-total').innerHTML = `${rangos(hs)} · valor hora fijo: ${detalleValorHora(hs, f)} = <strong>${pesos(semanal)}</strong> por semana`
+        + `<br>${mes[0].toUpperCase() + mes.slice(1)}: ${n} ${n === 1 ? 'semana' : 'semanas'} (${sem.map((d) => fechaCorta(d)).join(', ')}) → <strong>${pesos(aPagar)}</strong>`;
       $('#n-pago-todo').textContent = `Pagó el mes (${pesos(aPagar)})`;
     } else {
       aPagar = hs.reduce((t, h) => t + precioDe(h, f), 0);
-      $('#n-total').innerHTML = `${rangos(hs)} · Total <strong>${pesos(aPagar)}</strong>`;
+      $('#n-total').innerHTML = `${rangos(hs)} · valor hora: ${detalleValorHora(hs, f)} = Total <strong>${pesos(aPagar)}</strong>`;
       $('#n-pago-todo').textContent = `Pagó todo (${pesos(aPagar)})`;
     }
+    pintarSinPagar();
   };
   $$('#n-modo [data-modo]').forEach((b) => (b.onclick = () => { modo = b.dataset.modo; pintarModo(); recalcular(); }));
   const verRecibio = () => $('#n-recibio-campo').classList.toggle('oculto', !(Number($('#n-pagado').value) > 0));
-  $('#n-pago-todo').onclick = () => { if (aPagar) $('#n-pagado').value = aPagar; verRecibio(); };
-  $('#n-pagado').addEventListener('input', verRecibio);
+  $('#n-pago-todo').onclick = () => { if (aPagar) $('#n-pagado').value = aPagar; verRecibio(); pintarSinPagar(); };
+  $('#n-pagado').addEventListener('input', () => { verRecibio(); pintarSinPagar(); });
+  $('#n-hasta').addEventListener('change', () => { $('#n-hasta').dataset.tocado = '1'; });
   const recibio = conectarRecibio('n-recibio');
   conectarHoras(recalcular);
   $('#n-fecha').onchange = recalcular;
@@ -1226,12 +1270,19 @@ function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', lib
           p_nombre: nombre, p_whatsapp: $('#n-wa').value, p_consultorio: Number($('#n-cons').value),
           p_dia: diaSemana(f), p_horas: hs, p_desde: f,
         });
+        // Semanas que no reserva: quedan libres y no se cobran
+        for (const d of fechasDelMes(f).filter((x) => sacadas.has(x))) {
+          await aparte('liberar_fijo_fecha', { p_fijo_id: id, p_fecha: d, p_motivo: 'No reservó esa semana' }, `la semana del ${fechaCorta(d)}`);
+        }
+        if (pagado < aPagar && $('#n-hasta').value) {
+          await aparte('fijo_pagar_hasta', { p_fijo_id: id, p_fecha: $('#n-hasta').value }, 'la fecha límite de pago');
+        }
         if (pagado) {
           const pagoId = await llamar('registrar_pago', { p_monto: pagado, p_medio: $('#n-medio').value, p_fijo_id: id, p_periodo: f.slice(0, 7) });
           if (recibio()) await aparte('marcar_quien_recibio', { p_recibio: recibio(), p_pago_id: pagoId }, 'a quién le pagaron');
         }
         if (coment) await aparte('guardar_comentario', { p_texto: coment, p_fijo_id: id }, 'el comentario');
-        toast(pagado ? 'Fijo guardado con su pago' : 'Fijo guardado');
+        toast(pagado >= aPagar ? 'Fijo guardado y pago' : pagado ? `Fijo reservado: falta pagar ${pesos(aPagar - pagado)}` : `Fijo reservado sin pagar: paga hasta el ${fechaCorta($('#n-hasta').value)}`);
       } else {
         const id = await llamar('cargar_reserva', {
           p_nombre: nombre, p_whatsapp: $('#n-wa').value, p_consultorio: Number($('#n-cons').value),
@@ -1615,12 +1666,14 @@ async function pintarPendientes() {
   pintarPagosRevisar();
   const la = $('#lista-alertas'), ls = $('#lista-sol');
   la.innerHTML = ls.innerHTML = '<div class="cargando">Cargando…</div>';
-  const [a, f] = await Promise.all([
+  const [a, f, sp] = await Promise.all([
     sb.rpc('alertas_pago'),
     sb.from('fijos').select('*, profesionales(nombre, whatsapp), consultorios(nombre)').eq('estado', 'solicitud').order('creado_en'),
+    sb.from('fijos').select('*, profesionales(nombre, whatsapp), consultorios(nombre)').eq('estado', 'activo').gte('pagar_hasta', '2000-01-01').order('pagar_hasta'),
   ]);
   if (a.error || f.error) { errorEn(null, a.error || f.error); return; }
   pintarAlertas(la, a.data || []);
+  pintarSinPagar(sp.error ? [] : sp.data || []);
 
   ls.innerHTML = f.data.length ? f.data.map((x) => `
     <div class="item">
@@ -1635,6 +1688,42 @@ async function pintarPendientes() {
   $$('[data-fijo]', ls).forEach((b) => (b.onclick = () => detalleFijo(Number(b.dataset.fijo), null, false)));
 }
 
+
+// Fijos reservados que todavía no pagaron: con fecha límite, para cobrar, darle más tiempo o liberar el horario
+function pintarSinPagar(lista) {
+  let caja = $('#lista-sinpagar');
+  if (!caja) {
+    $('#lista-sol').previousElementSibling.insertAdjacentHTML('beforebegin', '<div class="seccion-titulo"><h2>Fijos reservados sin pagar</h2></div><div id="lista-sinpagar" class="lista"></div>');
+    caja = $('#lista-sinpagar');
+  }
+  const hoy = hoyAR();
+  caja.innerHTML = lista.length ? lista.map((x) => {
+    const vencido = x.pagar_hasta < hoy;
+    return `<div class="item">
+      <h3>${esc(x.profesionales.nombre)} ${vencido ? '<span class="pill pill-error">Venció el plazo</span>' : `<span class="pill pill-alerta">Paga hasta el ${esc(fechaCorta(x.pagar_hasta))}</span>`}</h3>
+      <div class="suave chico">Todos los ${DIAS[x.dia_semana].toLowerCase()} · ${esc(rangos(x.horas))} · ${esc(x.consultorios.nombre)} · desde el ${esc(fechaCorta(x.desde))}</div>
+      ${vencido ? '<div class="chico" style="margin-top:.4em">No pagó a tiempo: el horario sigue guardado hasta que decidas.</div>' : ''}
+      <div class="acciones">
+        <button class="btn btn-acento btn-chico" data-sp-cobrar="${x.id}">Registrar pago</button>
+        <button class="btn btn-borde btn-chico" data-sp-tiempo="${x.id}">Darle más tiempo</button>
+        <button class="btn btn-peligro btn-chico" data-sp-liberar="${x.id}">Liberar el horario</button>
+      </div></div>`;
+  }).join('') : '<p class="suave">No hay fijos esperando el pago.</p>';
+  const de = (id) => lista.find((x) => x.id === Number(id));
+  $$('[data-sp-cobrar]', caja).forEach((b) => (b.onclick = () => detalleFijo(Number(b.dataset.spCobrar), null, false)));
+  $$('[data-sp-tiempo]', caja).forEach((b) => (b.onclick = async () => {
+    const x = de(b.dataset.spTiempo);
+    const nueva = prompt(`¿Hasta qué día puede pagar ${x.profesionales.nombre.split(' ')[0]}? (AAAA-MM-DD)`, sumarDias(x.pagar_hasta < hoy ? hoy : x.pagar_hasta, 3));
+    if (!nueva) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nueva)) return errorEn(null, 'La fecha tiene que tener el formato AAAA-MM-DD');
+    try { await llamar('fijo_pagar_hasta', { p_fijo_id: x.id, p_fecha: nueva }, `Paga hasta el ${fechaCorta(nueva)}`); pintarPendientes(); } catch (err) { errorEn(null, err); }
+  }));
+  $$('[data-sp-liberar]', caja).forEach((b) => (b.onclick = async () => {
+    const x = de(b.dataset.spLiberar);
+    if (!confirm(`¿Liberar el horario de ${x.profesionales.nombre}? Se da de baja el fijo y el horario queda libre para otro.`)) return;
+    try { await llamar('dar_baja_fijo', { p_fijo_id: x.id, p_desde: x.desde > hoy ? x.desde : hoy }, 'Horario liberado'); await cargarBase(); pintarPendientes(); } catch (err) { errorEn(null, err); }
+  }));
+}
 
 // ================================================================ CAJA (cobros por persona, gastos y quién los pagó)
 const CONCEPTOS_BASE = ['ABL', 'AySA', 'Cable', 'Edesur', 'Gastos MKT', 'Limpieza', 'Art. de limpieza y generales', 'Metrogas', 'Telefónica'];
@@ -1764,14 +1853,14 @@ async function pintarFijos() {
     const debe = g.fijos.reduce((t, x) => t + cuentaDe(x.id).debe, 0), pag = g.fijos.reduce((t, x) => t + cuentaDe(x.id).pagado, 0);
     return { ...g, debe, pag, falta: Math.max(0, debe - pag), pagos: (pg.data || []).filter((p) => ids.has(p.fijo_id)) };
   }).sort((g1, g2) => (g2.falta > 0) - (g1.falta > 0) || g1.nombre.localeCompare(g2.nombre, 'es'));
-  const pillDe = (g) => (g.pag >= g.debe ? '<span class="pill pill-ok">Pagado</span>'
+  const pillDe = (g) => (!g.debe && !g.pag ? '<span class="pill pill-info">Sin cobro este mes</span>' : g.pag >= g.debe ? '<span class="pill pill-ok">Pagado</span>'
     : atrasado ? `<span class="pill pill-error">Atrasado · falta ${pesos(g.falta)}</span>`
     : g.pag > 0 ? `<span class="pill pill-alerta">Falta ${pesos(g.falta)}</span>` : `<span class="pill pill-info">A pagar ${pesos(g.debe)}</span>`);
   // Agrupa los pagos del mismo día y la misma persona (un cobro repartido entre varios fijos)
   const pagosTxt = (g) => {
     const m = new Map();
     for (const p of g.pagos) { const k = `${p.pagado_en}|${p.recibio || ''}|${p.medio}`; m.set(k, (m.get(k) || 0) + p.monto); }
-    return [...m.entries()].map(([k, v]) => { const [d, r] = k.split('|'); return `${fechaCorta(d)} ${pesos(v)}${r ? ' · ' + esc(r) : ' · <span style="color:var(--error)">sin asignar</span>'}`; }).join('<br>');
+    return [...m.entries()].map(([k, v]) => { const [d, r] = k.split('|'); return `${fechaCorta(d)} ${pesos(v)}${r ? ' · ' + esc(r) : ''}`; }).join('<br>');
   };
   const totDebe = lista.reduce((t, g) => t + g.debe, 0), totPag = lista.reduce((t, g) => t + g.pag, 0);
   cont.innerHTML = `<div class="kpis">
@@ -1783,7 +1872,7 @@ async function pintarFijos() {
       const n = g.fijos.length;
       return `<tbody class="grupo-fijo">${g.fijos.map((x, i) => `<tr class="click" data-fijo="${x.id}">
         ${i === 0 ? `<td rowspan="${n}"><strong>${esc(g.nombre)}</strong>${n > 1 ? `<br><small class="suave">${n} horarios fijos</small>` : ''}</td>` : ''}
-        <td>${DIAS[x.dia_semana]} · ${esc(rangos(x.horas))}${x.hasta ? `<br><small class="suave">Hasta el ${esc(fechaCorta(x.hasta))}</small>` : ''}</td>
+        <td>${DIAS[x.dia_semana]} · ${esc(rangos(x.horas))}${x.hasta ? `<br><small class="suave">Hasta el ${esc(fechaCorta(x.hasta))}</small>` : ''}${x.pagar_hasta ? `<br><span class="pill ${x.pagar_hasta < hoyAR() ? 'pill-error' : 'pill-alerta'}">Reservado sin pagar · hasta ${esc(fechaCorta(x.pagar_hasta))}</span>` : ''}</td>
         <td>${esc(x.consultorios.nombre)}</td>
         <td>${pesos(x.precio_semanal)}${n > 1 ? `<br><small class="suave">Este mes ${pesos(cuentaDe(x.id).debe)}</small>` : ''}</td>
         ${i === 0 ? `<td rowspan="${n}">Total <strong>${pesos(g.debe)}</strong><br>${pillDe(g)}</td>

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Consultorio por hora en el Microcentro | Psico Studios</title>
+  <meta name="description" content="Fotos, qué incluye, precio y disponibilidad del consultorio. Reservá online por hora o con horario fijo en Psico Studios, Microcentro.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#12275a">
+  <link rel="icon" type="image/png" href="img/logo-azul.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --azul: #12275a; --azul-2: #1c3577; --rosa: #eed2e2; --rosa-2: #e5bfd3;
+      --texto: #141b2b; --gris: #6b7385; --gris-claro: #9aa3b8; --linea: #e6e8ee; --fondo-2: #f6f7fa;
+      --verde: #2f7d5b; --verde-f: #e3f1e9; --rojo: #b3261e;
+      --f-tit: 'Montserrat', system-ui, sans-serif; --f-txt: 'Source Sans 3', system-ui, sans-serif; --radio: 16px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 400 17px/1.55 var(--f-txt); color: var(--texto); background: #fff; }
+    img { max-width: 100%; display: block; }
+    a { color: inherit; }
+    button, input, select { font: inherit; }
+    h1, h2, h3 { font-family: var(--f-tit); letter-spacing: -.02em; margin: 0; }
+    .oculto { display: none !important; }
+    .ancho { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+    .cab { position: sticky; top: 0; z-index: 30; background: rgba(255,255,255,.96); backdrop-filter: blur(8px); border-bottom: 1px solid var(--linea); }
+    .cab .ancho { display: flex; align-items: center; gap: 20px; min-height: 64px; }
+    .cab img { height: 38px; width: auto; }
+    .cab .volver { font: 600 .92rem var(--f-tit); text-decoration: none; }
+    .cab .der { margin-left: auto; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; padding: 12px 22px; font: 700 .95rem var(--f-tit);
+      border: 1.5px solid transparent; cursor: pointer; text-decoration: none; white-space: nowrap; }
+    .btn-azul { background: var(--azul); color: #fff; } .btn-azul:hover { background: var(--azul-2); }
+    .btn-borde { background: #fff; color: var(--azul); border-color: var(--azul); }
+    .btn-chico { padding: 9px 16px; font-size: .88rem; }
+    .btn-bloque { width: 100%; }
+
+    /* galería: una grande y cuatro chicas */
+    .galeria { display: grid; grid-template-columns: 2fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; height: 440px; margin-top: 22px; border-radius: 20px; overflow: hidden; position: relative; }
+    .galeria button { padding: 0; border: 0; background: #dfe3ea; cursor: pointer; overflow: hidden; }
+    .galeria img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s; }
+    .galeria button:hover img { transform: scale(1.03); }
+    .galeria .g0 { grid-row: 1 / 3; }
+    .galeria .ver-todas { position: absolute; right: 14px; bottom: 14px; background: #fff; border: 1px solid var(--texto); border-radius: 999px; padding: 7px 14px; font: 700 .85rem var(--f-tit); cursor: pointer; }
+
+    .cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 40px; margin: 28px auto 70px; align-items: start; }
+    .titulo h1 { font-size: clamp(1.7rem, 3vw, 2.2rem); }
+    .titulo h1 span { color: var(--gris-claro); }
+    .titulo p { margin: 4px 0 0; color: var(--gris); }
+    .lema { font-size: 1.08rem; margin: 18px 0 0; }
+    .bloque { border-top: 1px solid var(--linea); margin-top: 26px; padding-top: 22px; }
+    .bloque h2 { font-size: 1.15rem; margin-bottom: 12px; }
+    .incluye { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 24px; }
+    .incluye li { display: flex; gap: 10px; } .incluye li::before { content: "✓"; color: var(--verde); font-weight: 800; }
+    .politica p { margin: 0 0 8px; color: #3c4659; }
+
+    /* tarjeta para reservar */
+    .reserva { position: sticky; top: 84px; border: 1px solid var(--linea); border-radius: 20px; padding: 22px; box-shadow: 0 10px 30px rgba(18,39,90,.08); }
+    .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--fondo-2); border-radius: 999px; padding: 4px; margin-bottom: 16px; }
+    .modos button { border: 0; background: transparent; border-radius: 999px; padding: 8px; font: 700 .85rem var(--f-tit); color: var(--gris); cursor: pointer; }
+    .modos button[aria-pressed="true"] { background: #fff; color: var(--azul); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+    .precio-g { font: 800 1.9rem var(--f-tit); } .precio-g small { font: 400 .95rem var(--f-txt); color: var(--gris); }
+    .campos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+    .campos .ancho2 { grid-column: 1 / -1; }
+    .campos label { display: block; font: 700 .72rem var(--f-tit); margin-bottom: 3px; }
+    .campos input, .campos select { width: 100%; border: 1px solid var(--linea); border-radius: 12px; padding: 10px 12px; background: #fff; min-height: 46px; }
+    .resumen { border: 1px solid var(--linea); border-radius: 14px; padding: 12px 14px; margin-top: 14px; }
+    .fila { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; color: var(--gris); }
+    .fila b { color: var(--texto); }
+    .total { border-top: 1px solid var(--linea); margin-top: 6px; padding-top: 10px; font: 800 1.1rem var(--f-tit); color: var(--texto); }
+    .estado { margin-top: 12px; border-radius: 12px; padding: 10px 12px; font-size: .95rem; }
+    .estado.ok { background: var(--verde-f); color: #14361f; } .estado.no { background: #fbe9e7; color: #7a1d16; }
+    .alternativas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .reserva .btn-azul { margin-top: 14px; }
+    .chico { font-size: .88rem; color: var(--gris); margin: 10px 0 0; text-align: center; }
+
+    .capa { position: fixed; inset: 0; z-index: 60; background: rgba(8,14,30,.88); display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .visor { position: relative; max-width: 1100px; width: 100%; }
+    .visor img { width: 100%; max-height: 82vh; object-fit: contain; border-radius: 12px; }
+    .visor p { color: #fff; text-align: center; margin: 10px 0 0; }
+    .visor .nav, .visor .cerrar { position: absolute; border: 0; background: #fff; border-radius: 50%; width: 44px; height: 44px; font-size: 1.4rem; cursor: pointer; }
+    .visor .nav { top: 45%; } .visor .ant { left: 8px; } .visor .sig { right: 8px; } .visor .cerrar { top: 8px; right: 8px; }
+    .wa { position: fixed; right: 16px; bottom: 16px; z-index: 40; width: 56px; height: 56px; border-radius: 50%; background: #1f9d55; color: #fff; display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+
+    @media (max-width: 900px) {
+      .galeria { height: 300px; grid-template-columns: 2fr 1fr; } .galeria .g3, .galeria .g4 { display: none; }
+      .cuerpo { grid-template-columns: 1fr; }
+      .reserva { position: static; }
+      .incluye { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .galeria { height: 240px; grid-template-columns: 1fr; grid-template-rows: 1fr; border-radius: 0; margin: 0 -20px; }
+      .galeria .g1, .galeria .g2 { display: none; }
+      .wa { bottom: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="cab"><div class="ancho">
+    <a href="./" aria-label="Psico Studios, inicio"><img src="img/logo-azul.png" alt="Psico Studios" width="69" height="38"></a>
+    <a class="volver" id="volver" href="./">← Volver a la búsqueda</a>
+    <div class="der"><a class="btn btn-borde btn-chico" href="agenda.html">Ver agenda completa</a></div>
+  </div></header>
+
+  <main class="ancho">
+    <div class="galeria" id="galeria"></div>
+    <div class="cuerpo">
+      <div>
+        <div class="titulo"><h1 id="nombre">Consultorio</h1><p id="sub"></p></div>
+        <p class="lema" id="lema"></p>
+        <section class="bloque" aria-labelledby="t-inc"><h2 id="t-inc">Qué incluye</h2><ul class="incluye" id="incluye"></ul></section>
+        <section class="bloque politica" aria-labelledby="t-pol"><h2 id="t-pol">Reserva y cancelación</h2><div id="politica"></div></section>
+      </div>
+      <aside class="reserva" aria-label="Reservar este consultorio">
+        <div class="modos" role="group" aria-label="Cómo querés alquilar">
+          <button type="button" data-modo="horas" aria-pressed="true">Por horas</button>
+          <button type="button" data-modo="fijo" aria-pressed="false">Horario fijo</button>
+        </div>
+        <div class="precio-g" id="precio">—</div>
+        <div class="campos">
+          <div class="ancho2" id="c-fecha"><label for="r-fecha">¿Cuándo?</label><input id="r-fecha" type="date"></div>
+          <div class="ancho2 oculto" id="c-dia"><label for="r-dia">¿Qué día de la semana?</label>
+            <select id="r-dia"><option value="1">Todos los lunes</option><option value="2">Todos los martes</option><option value="3">Todos los miércoles</option>
+              <option value="4">Todos los jueves</option><option value="5">Todos los viernes</option><option value="6">Todos los sábados</option></select></div>
+          <div><label for="r-hora">Hora de inicio</label><select id="r-hora"></select></div>
+          <div><label for="r-dur">¿Cuántas horas?</label><select id="r-dur"><option value="1">1 hora</option><option value="2">2 horas</option><option value="3">3 horas</option><option value="4">4 horas</option></select></div>
+        </div>
+        <div class="resumen" id="resumen"></div>
+        <div id="estado"></div>
+        <a class="btn btn-azul btn-bloque" id="btn-reservar" href="#">Reservar</a>
+        <p class="chico" id="nota-res"></p>
+      </aside>
+    </div>
+  </main>
+
+  <div class="capa oculto" id="visor" role="dialog" aria-modal="true" aria-label="Fotos"><div class="visor" id="visor-in"></div></div>
+  <a class="wa" id="wa-flot" target="_blank" rel="noopener" aria-label="Escribinos por WhatsApp"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 01-13.5 7.8L3 21l1.2-4.5A9 9 0 1121 12z"/></svg></a>
+  <script type="module" src="js/consultorio.js"></script>
+</body>
+</html>
