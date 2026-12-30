@@ -314,6 +314,27 @@
     .grupo-grande .chip small { text-transform: none; letter-spacing: 0; font-size: .78rem; font-weight: 600; }
     .grupo-grande .chip:disabled { opacity: .35; cursor: not-allowed; }
     .quien-ok { color: var(--ok); font-weight: 700; }
+    .carga-ia { background: var(--blanco); border: 1px solid var(--borde); border-radius: 14px; padding: 14px; margin-bottom: 14px; box-shadow: var(--sombra); }
+    .ci-label { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 8px; }
+    .ci-av { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--rosa); color: var(--texto); font-size: .9rem; }
+    .ci-entrada { display: flex; gap: 8px; align-items: stretch; }
+    .ci-entrada textarea { flex: 1; resize: vertical; min-height: 46px; font: inherit; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 10px; }
+    .ci-ejemplos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .ci-ejemplos .chip { font-size: .85rem; }
+    #ci-resp:empty { display: none; }
+    #ci-resp { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .ci-msg { max-width: 640px; }
+    .ci-yo { align-self: flex-end; background: var(--fondo); border-radius: 12px 12px 2px 12px; padding: 8px 12px; }
+    .ci-card { border: 1px solid var(--borde); border-radius: 12px; padding: 12px 14px; background: var(--blanco); }
+    .ci-tit { margin: 0 0 6px; font-weight: 700; font-family: var(--font-titulos); }
+    .ci-fila { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px dashed var(--borde); }
+    .ci-fila span:first-child { color: var(--texto-suave); }
+    .ci-fila strong { text-align: right; font-weight: 600; }
+    .ci-mal strong { color: var(--error); }
+    .ci-card .aviso { margin: 10px 0 0; }
+    .ci-botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .ci-ok { color: var(--ok); font-weight: 700; margin: 0; }
+    @media (max-width: 600px) { .ci-entrada { flex-direction: column; } .ci-botones .btn { flex: 1 1 100%; } }
     .toast .deshacer { margin-left: 12px; background: var(--rosa); color: var(--azul); border: 0; border-radius: 999px; font: inherit;
                        font-weight: 800; padding: .3em .9em; cursor: pointer; }
     /* Letra grande */
@@ -490,6 +511,19 @@
           <button class="btn btn-borde btn-chico" id="btn-bloquear">Bloquear horario</button>
           <button class="btn btn-borde btn-chico" id="btn-sin-cobro">Días sin cobro</button>
         </div>
+      </div>
+      <div class="carga-ia oculto" id="carga-ia" data-de="agenda">
+        <label for="ci-texto" class="ci-label"><span class="ci-av" aria-hidden="true">✦</span> Cargar escribiendo</label>
+        <div class="ci-entrada">
+          <textarea id="ci-texto" rows="1" placeholder="Ej: Analía martes 8 a 12 fijo, ya pagó"></textarea>
+          <button class="btn btn-acento" id="ci-ir">Armar</button>
+        </div>
+        <div class="ci-ejemplos">
+          <button type="button" class="chip" data-ej="Analía martes 8 a 12 fijo, ya pagó">Analía martes 8 a 12 fijo, ya pagó</button>
+          <button type="button" class="chip" data-ej="Lucía mañana a las 10, 2 horas, c3, pagó 17000 en efectivo">Lucía mañana a las 10, 2 horas…</button>
+          <button type="button" class="chip" data-ej="Paula viernes 15/1 de 14 a 17 c1 fijo, sin la semana 2, paga hasta el 15">Paula viernes 15/1 fijo, sin la semana 2…</button>
+        </div>
+        <div id="ci-resp" aria-live="polite"></div>
       </div>
       <nav class="subtabs oculto" data-de="cobros" role="tablist" aria-label="Cobros">
         <button role="tab" data-tab="caja">Caja del mes</button><button role="tab" data-tab="fijos">Fijos</button></nav>
