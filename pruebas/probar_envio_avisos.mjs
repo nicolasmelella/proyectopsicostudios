@@ -33,7 +33,7 @@ const llamar = (secreto) => manejador(new Request('https://x/functions/v1/enviar
 
 // Dejar solo avisos nuevos: los anteriores (de las pruebas SQL) se marcan como enviados
 sql('postgres', "update public.avisos set estado = 'enviado' where estado <> 'enviado'");
-const dia = sql('postgres', "select (public.hoy_ar() + ((8 - extract(isodow from public.hoy_ar())::int) % 7) + 28)::text");
+const dia = sql('postgres', "select (public.hoy_ar() + ((8 - extract(isodow from public.hoy_ar())::int) % 7) + 14)::text");
 const items = JSON.stringify([{ fecha: dia, horas: [11, 12], consultorio: 2 }]);
 const pedido = JSON.parse(sql('anon', `select public.crear_pedido('Flor <b>Avisos</b>', '1170000009', 'Psicóloga', 'flor@prueba.com', '${items}'::jsonb)`));
 
