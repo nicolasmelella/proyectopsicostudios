@@ -2414,7 +2414,8 @@ controlWa = crearControlWhatsapp({ $, $$, esc, rangos, fechaLarga, diaSemana, su
 controlSemana = crearControlSemanal({ $, $$, esc, pesos, rangos, fechaLarga, fechaCorta, DIAS, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, leerTodo,
   cobrarReserva: detalleReserva, verFijo: (id) => detalleFijo(id, null, false) });
 costos = crearCostos({ $, esc, pesos, sb, st, hoyAR, sumarDias, diaSemana, errorEn, irA, demo: esDemo() });
-tablero = crearTablero({ $, $$, esc, pesos, rangos, fechaCorta, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, irA, errorEn,
+tablero = crearTablero({ $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, sb, irA, DIAS, errorEn,
+  cobrar: (x) => (x.tipo === 'fijo' ? detalleFijo(x.id, hoyAR()) : detalleReserva(x.id)),
   verDia: (f) => { st.fecha = f; irA('agenda'); } });
 quienPago = crearQuienPago({ $, $$, esc, pesos, rangos, fechaCorta, DIAS, DIAS_CORTOS, sb, st, hoyAR, sumarDias, errorEn, leerTodo, waLink, primerNombre,
   cobrarReserva: detalleReserva, cobrarFijos: modalCobroFijos });
