@@ -428,7 +428,7 @@ const asistente = crearAsistenteEspacio({
 });
 
 // ---------------------------------------------------------------- entrada
-const acceso = crearAcceso({ $, esc, alEntrar: (mail) => { yo.mail = mail; yo.nombre = mail.startsWith('lucia') ? 'Lucía Fernández' : 'Laura Gómez'; $('#v-entrar').classList.add('oculto'); $('#v-app').classList.remove('oculto'); refrescar(); buscar(); } });
+const acceso = crearAcceso({ $, esc, alEntrar: (nombre) => { yo.nombre = nombre; $('#v-entrar').classList.add('oculto'); $('#v-app').classList.remove('oculto'); refrescar(); buscar(); } });
 $('#salir').onclick = () => { $('#v-app').classList.add('oculto'); $('#v-entrar').classList.remove('oculto'); acceso.mostrar(); };
 
 const [c, p] = await Promise.all([sb.from('config').select('clave, valor'), sb.from('precios').select('modalidad, franja, valor, vigente_desde')]);

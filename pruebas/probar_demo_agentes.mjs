@@ -1,7 +1,7 @@
 // Quién pagó, costos y precio, y el asistente que mueve horas: las cuentas y cómo entiende los pedidos.
 import assert from 'node:assert/strict';
 import { calcularCostos, precioNuevo, compararGastos } from '../web/js/costos.js';
-import { crearCuentas } from '../web/js/acceso.js';
+import { crearCuentas, celular } from '../web/js/acceso.js';
 import { revisarSemana } from '../web/js/control-semanal.js';
 import { agruparPagos, compensarFijos } from '../web/js/quien-pago.js';
 import { entenderPedido, buscarOrigen, fechaDestino } from '../web/js/mi-asistente.js';
@@ -99,20 +99,24 @@ assert.deepEqual(ver([A(1, T(1, G, [15], 1), 'mueve', { fecha: F, horas: [9] })]
 assert.deepEqual(ver([A(1, T(1, '2027-01-01', [9], 1))], []), []);                                  // ya pasó
 // ---- ingreso con clave y recuperarla sin ayuda
 let reloj = 0;
-const cta = crearCuentas({ cuentas: new Map([['a@b.com', 'vieja123'], ['nueva@b.com', null]]), ahora: () => reloj, codigoNuevo: () => '123456' });
-assert.equal(cta.entrar(' A@B.com ', 'vieja123'), '');
-assert.equal(cta.entrar('a@b.com', 'x'), cta.entrar('nadie@b.com', 'x'));        // no revela qué mails existen
-assert.notEqual(cta.entrar('nueva@b.com', null), '');                              // sin clave creada no entra
-assert.equal(cta.pedirCodigo('nadie@b.com'), null);
-assert.equal(cta.pedirCodigo('a@b.com'), '123456');
-assert.match(cta.cambiarClave('a@b.com', '123456', 'corta'), /8 caracteres/);
-assert.match(cta.cambiarClave('a@b.com', '000000', 'nueva1234'), /no sirve/);
-assert.match(cta.cambiarClave('nueva@b.com', '123456', 'nueva1234'), /no sirve/); // el código de otra persona
-assert.equal(cta.cambiarClave('a@b.com', '123 456', 'nueva1234'), '');
-assert.match(cta.cambiarClave('a@b.com', '123456', 'otra12345'), /no sirve/);     // se usa una sola vez
-assert.notEqual(cta.entrar('a@b.com', 'vieja123'), ''); assert.equal(cta.entrar('a@b.com', 'nueva1234'), '');
-cta.pedirCodigo('a@b.com'); reloj += 11 * 60000; assert.match(cta.cambiarClave('a@b.com', '123456', 'nueva1234'), /venció/);
-for (let i = 0; i < 5; i++) cta.entrar('a@b.com', 'mal');
-assert.match(cta.entrar('a@b.com', 'nueva1234'), /Demasiados/);
-cta.pedirCodigo('a@b.com'); assert.equal(cta.cambiarClave('a@b.com', '123456', 'nueva1234'), ''); assert.equal(cta.entrar('a@b.com', 'nueva1234'), '');
+const cta = crearCuentas({ cuentas: new Map([['1141234567', { nombre: 'Ana María Núñez', clave: 'vieja123' }], ['2215556666', { nombre: 'Beto Paz', clave: null }]]), ahora: () => reloj, codigoNuevo: () => '123456' });
+assert.equal(cta.entrar('+54 9 11 4123-4567', 'vieja123'), '');
+assert.equal(cta.entrar('1141234567', 'x'), cta.entrar('1199999999', 'x'));        // no revela qué celulares están cargados
+assert.notEqual(cta.entrar('2215556666', null), '');                              // sin clave creada no entra
+assert.equal(cta.pedirCodigo('1199999999'), null);
+assert.equal(cta.pedirCodigo('1141234567'), '123456');
+assert.match(cta.cambiarClave('1141234567', '123456', 'corta'), /8 caracteres/);
+assert.match(cta.cambiarClave('1141234567', '000000', 'nueva1234'), /no sirve/);
+assert.match(cta.cambiarClave('2215556666', '123456', 'nueva1234'), /no sirve/); // el código de otra persona
+assert.equal(cta.cambiarClave('1141234567', '123 456', 'nueva1234'), '');
+assert.match(cta.cambiarClave('1141234567', '123456', 'otra12345'), /no sirve/);     // se usa una sola vez
+assert.notEqual(cta.entrar('1141234567', 'vieja123'), ''); assert.equal(cta.entrar('1141234567', 'nueva1234'), '');
+cta.pedirCodigo('1141234567'); reloj += 11 * 60000; assert.match(cta.cambiarClave('1141234567', '123456', 'nueva1234'), /venció/);
+for (let i = 0; i < 5; i++) cta.entrar('1141234567', 'mal');
+assert.match(cta.entrar('1141234567', 'nueva1234'), /Demasiados/);
+cta.pedirCodigo('1141234567'); assert.equal(cta.cambiarClave('1141234567', '123456', 'nueva1234'), ''); assert.equal(cta.entrar('1141234567', 'nueva1234'), '');
+for (const c of ['11 4123-4567', '011 15 4123 4567', '11 15 4123 4567', '+54 9 11 4123 4567', '5491141234567']) assert.equal(celular(c), '1141234567', c);
+assert.equal(celular('0221 15 555 6666'), '2215556666');
+assert.equal(cta.pedirCodigo('1141234567', 'nuñez ana'), '123456');      // sin acentos, sin segundo nombre, al revés
+for (const n of ['Ana', 'Ana Paz', '', 'Beto Paz']) assert.equal(cta.pedirCodigo('1141234567', n), null, n); // nombre y celular tienen que ser de la misma persona
 console.log('Listo: quién pagó, costos y precio, mover horas y control de WhatsApp');
