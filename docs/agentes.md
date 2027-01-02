@@ -22,6 +22,20 @@
 
 **No hace solo:** registrar pagos, liberar o cancelar horarios, ni escribirle a un profesional.
 
+## Agente de renovación de fijos
+
+**Objetivo:** saber con tiempo quién sigue el mes que viene y qué horarios van a quedar libres.
+
+**Cerca del 20 de cada mes** revisa cada fijo, sus pagos y las semanas que faltó, y arma:
+
+- un mensaje para cada uno ("¿seguís el mes que viene?"). Una persona lo aprueba y lo envía;
+- quién está en riesgo de irse, y por qué lo marca;
+- a medida que contestan, quién confirmó, quién no sigue y quién no respondió;
+- qué horarios se liberarían, para ofrecerlos a tiempo.
+
+**No hace solo:** dar de baja un fijo, liberar su horario ni escribirle a un profesional. Si alguien no contesta,
+el horario sigue siendo suyo hasta que el equipo decida.
+
 ## Cómo se conecta
 
 - Con herramientas chicas y concretas (por ejemplo "deudas pendientes" o "pagos de la semana"), no con acceso
@@ -40,3 +54,5 @@ devuelve el WhatsApp, así que el agente necesita una versión propia, de solo l
 - A qué hora sale y dónde se lee (panel, mail o WhatsApp).
 - Quién aprueba los mensajes.
 - Cuándo insistir y con qué tono.
+- Fijos: cómo se anota la respuesta (mientras no haya WhatsApp conectado, la carga el equipo) y hasta qué día se espera.
+- Fijos: qué cuenta como "en riesgo" (por ejemplo, pagos atrasados o varias semanas sin venir).
