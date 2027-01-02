@@ -105,7 +105,8 @@ export function crearTablero({ $, $$, esc, pesos, rangos, fechaCorta, fechaLarga
         ${tarjetaLimpio}
         <article class="tb-card tb-ancha"><h3>Mes a mes</h3><p>El contorno es lo alquilado; el relleno, lo cobrado. Tocá un mes para abrirlo.</p><div id="tb-meses"><div class="cargando">Calculando…</div></div></article>
         <article class="tb-card tb-tipos"><h3>Fijo y flotante</h3><p>De las horas del mes</p><div id="tb-dona"></div></article>
-        <article class="tb-card hy-todo"><h3>Mes contra mes</h3><p>La facturación y la ocupación, una al lado de la otra</p><div id="tb-contra"></div></article>
+        <article class="tb-card tb-ancha"><h3>Mes contra mes</h3><p>La facturación y la ocupación, una al lado de la otra</p><div id="tb-contra"></div></article>
+        <article class="tb-card tb-tipos"><h3>Los días del mes</h3><p>Más oscuro, más lleno. Tocá uno para ver su agenda.</p><div id="tb-dias"></div></article>
 
         <article class="tb-card tb-tercio"><h3>Quiénes alquilan más</h3><p>Horas en ${nombre(mes)}</p><div class="tb-filas">${top.length ? top.map((x, i) => fila(x.nombre || 'Sin nombre', x.horas, maxT, `${num(x.horas)} h`, i)).join('') : '<p class="suave">Nadie todavía.</p>'}</div></article>
         <article class="tb-card tb-tercio"><h3>Dejaron de venir</h3><p>Venían seguido y hace 4 semanas o más que no</p><div id="tb-ido">${ido.length ? ido.map((x, i) => `<div class="tb-persona"><p><strong>${esc(x.nombre)}</strong>Última vez: ${fechaCorta(x.ultima)}</p><button class="tb-link" data-i="${i}">Escribirle</button></div>`).join('') : '<p class="tb-vacio">Nadie. Los que vienen seguido, siguen viniendo.</p>'}</div></article>
@@ -158,6 +159,13 @@ export function crearTablero({ $, $$, esc, pesos, rangos, fechaCorta, fechaLarga
     $('#tb-bajar').onclick = () => { const t = document.title; document.title = `Psico Studios - ${nombre(mes)} ${mes.slice(0, 4)}`; print(); document.title = t; };
     dona(fijas, sueltas);
     mesAMes(pedido, S, C);
+
+    // ---- los días del mes
+    const maxD = Math.max(...lista.map((x) => x.v), 0.01);
+    $('#tb-dias').innerHTML = `<div class="tb-cal">${[1, 2, 3, 4, 5, 6, 7].map((d) => `<small>${DIAS_CORTOS[d]}</small>`).join('')}${'<span></span>'.repeat(diaSemana(r.ini) - 1)}${lista.map((x, i) => (x.dom ? `<span class="dom">${i + 1}</span>`
+      : `<button data-i="${i}" class="${x.v / maxD > 0.68 ? 'osc' : ''} ${x.d === hoy ? 'hoy' : ''}" style="background:rgba(31,79,184,${(x.h ? 0.14 + (x.v / maxD) * 0.86 : 0.05).toFixed(2)})" aria-label="${esc(fechaLarga(x.d))}: ${x.h} horas">${i + 1}</button>`)).join('')}</div>`;
+    conGlobo('#tb-dias button', (el) => { const x = lista[el.dataset.i]; return [[x.h ? `${num(x.h)} h` : 'Vacío', `${fechaCorta(x.d)} · ${pct(x.v)} ocupado`]]; });
+    $$('#tb-dias button').forEach((b) => (b.onclick = () => { sinGlobo(); verDia(lista[b.dataset.i].d); }));
 
     if (nuevo) subirNumeros(cont, pesos);
   }
