@@ -83,7 +83,7 @@ entiende con reglas, no con IA.
 - Se puede cambiar **hasta 48 horas antes** del turno, y **hasta dos veces por mes** por profesional.
 - Con menos de 48 horas ya no se cambia y la hora **se paga igual**.
 - Supuestos de la demo, a confirmar: cuenta el mes en que se hace el cambio; si el horario nuevo cuesta más, paga la
-  diferencia; si cuesta menos, no se devuelve; una semana de un fijo todavía no se mueve desde ahí.
+  diferencia; si cuesta menos, no se devuelve.
 - **Ingreso:** con Google u Outlook (Microsoft), o con celular y clave. No tiene acceso al panel del equipo.
   - **Google u Outlook:** la primera vez pone nombre y celular. No necesita código ni la línea de WhatsApp. Si ese celular ya
     es de un profesional cargado, entra con la cuenta vacía hasta que el equipo confirma que es la misma persona.
@@ -92,8 +92,9 @@ entiende con reglas, no con IA.
 - **Ya cargados sin celular:** en el sistema real, una cuenta nueva con el nombre de alguien ya cargado la tiene que unir el equipo.
 - **Quién confirma:** la reserva flotante es directa, también para alguien nuevo. El horario fijo es un pedido: lo confirma el
   equipo y recién después se paga el primer mes. (La web pública hoy es distinta: el fijo se activa al pagarlo.)
-- **Sin saldo a favor, por ahora:** cancelar una reserva paga no devuelve ni acredita nada; lo que se ofrece es cambiarla. (La
-  web pública y los mensajes todavía dicen que con más de 72 horas queda a favor por dos meses: falta unificar.)
+- **Nunca se devuelve plata ni hay saldo a favor: la hora se reemplaza por otro horario.** Al mover se ofrecen hasta 2 horarios.
+  Vale para las flotantes y para una semana del fijo (el resto del fijo sigue igual), y las dos cuentan en los 2 cambios del
+  mes. (La web pública y los mensajes todavía dicen que con más de 72 horas queda a favor por dos meses: falta unificar.)
 - **Liberar hora (fijo):** libera la hora de una semana para otra persona. Con 48 horas o más y el mes sin pagar, esa semana no
   se cobra; si ya está pago, o con menos de 48 horas, no se devuelve. La puede recuperar si sigue libre.
 - **Sistema rígido a propósito:** cuanto más flexible, más desorden. Ante la duda, la opción más estricta.
