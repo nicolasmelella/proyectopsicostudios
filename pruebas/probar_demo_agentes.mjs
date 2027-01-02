@@ -1,6 +1,7 @@
 // Quién pagó, costos y precio, y el asistente que mueve horas: las cuentas y cómo entiende los pedidos.
 import assert from 'node:assert/strict';
 import { calcularCostos, precioNuevo, compararGastos } from '../web/js/costos.js';
+import { crearCuentas } from '../web/js/acceso.js';
 import { revisarSemana } from '../web/js/control-semanal.js';
 import { agruparPagos, compensarFijos } from '../web/js/quien-pago.js';
 import { entenderPedido, buscarOrigen, fechaDestino } from '../web/js/mi-asistente.js';
@@ -96,4 +97,22 @@ assert.deepEqual(ver([A(1, T(1, F, [9], 1), 'cancela')], [T(2, F, [9], 1)]), ['o
 assert.deepEqual(ver([A(1, T(1, G, [15], 1), 'mueve', { fecha: F, horas: [9] })], [T(1, G, [15], 1), T(1, F, [9], 1)]), ['sigue']);
 assert.deepEqual(ver([A(1, T(1, G, [15], 1), 'mueve', { fecha: F, horas: [9] })], [T(1, G, [15], 1)]), ['ok']);
 assert.deepEqual(ver([A(1, T(1, '2027-01-01', [9], 1))], []), []);                                  // ya pasó
+// ---- ingreso con clave y recuperarla sin ayuda
+let reloj = 0;
+const cta = crearCuentas({ cuentas: new Map([['a@b.com', 'vieja123'], ['nueva@b.com', null]]), ahora: () => reloj, codigoNuevo: () => '123456' });
+assert.equal(cta.entrar(' A@B.com ', 'vieja123'), '');
+assert.equal(cta.entrar('a@b.com', 'x'), cta.entrar('nadie@b.com', 'x'));        // no revela qué mails existen
+assert.notEqual(cta.entrar('nueva@b.com', null), '');                              // sin clave creada no entra
+assert.equal(cta.pedirCodigo('nadie@b.com'), null);
+assert.equal(cta.pedirCodigo('a@b.com'), '123456');
+assert.match(cta.cambiarClave('a@b.com', '123456', 'corta'), /8 caracteres/);
+assert.match(cta.cambiarClave('a@b.com', '000000', 'nueva1234'), /no sirve/);
+assert.match(cta.cambiarClave('nueva@b.com', '123456', 'nueva1234'), /no sirve/); // el código de otra persona
+assert.equal(cta.cambiarClave('a@b.com', '123 456', 'nueva1234'), '');
+assert.match(cta.cambiarClave('a@b.com', '123456', 'otra12345'), /no sirve/);     // se usa una sola vez
+assert.notEqual(cta.entrar('a@b.com', 'vieja123'), ''); assert.equal(cta.entrar('a@b.com', 'nueva1234'), '');
+cta.pedirCodigo('a@b.com'); reloj += 11 * 60000; assert.match(cta.cambiarClave('a@b.com', '123456', 'nueva1234'), /venció/);
+for (let i = 0; i < 5; i++) cta.entrar('a@b.com', 'mal');
+assert.match(cta.entrar('a@b.com', 'nueva1234'), /Demasiados/);
+cta.pedirCodigo('a@b.com'); assert.equal(cta.cambiarClave('a@b.com', '123456', 'nueva1234'), ''); assert.equal(cta.entrar('a@b.com', 'nueva1234'), '');
 console.log('Listo: quién pagó, costos y precio, mover horas y control de WhatsApp');

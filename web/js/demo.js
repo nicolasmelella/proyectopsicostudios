@@ -1300,13 +1300,15 @@ export function crearClienteDemo() {
       const existente = db.equipo.find((e) => e.email === mail);
       sesion = { user: { id: existente?.user_id || 'demo-' + local, email: mail } };
       let e = db.equipo.find((x) => x.user_id === sesion.user.id);
-      if (!e) {
-        // En el simulador cualquiera entra; la primera persona que entra es administradora
+      // Un profesional no entra al panel del equipo (es_equipo da falso)
+      const esProfesional = mail === 'laura.gomez@ejemplo.com' || db.profesionales.some((p) => p.email === mail);
+      if (!e && !esProfesional) {
+        // En el simulador cualquier otro mail entra; la primera persona que entra es administradora
         e = { user_id: sesion.user.id, nombre: local[0].toUpperCase() + local.slice(1), email: mail,
           rol: db.equipo.some((x) => x.rol === 'admin') ? 'equipo' : 'admin', activo: true, creado_en: ahoraISO() };
         db.equipo.push(e);
       }
-      e.ultimo_ingreso = ahoraISO();
+      if (e) e.ultimo_ingreso = ahoraISO();
       guardar();
       oyentes.forEach((fn) => fn('SIGNED_IN', sesion));
       return { data: { session: sesion }, error: null };

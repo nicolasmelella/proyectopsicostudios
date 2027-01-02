@@ -84,6 +84,9 @@ entiende con reglas, no con IA.
 - Con menos de 48 horas ya no se cambia y la hora **se paga igual**.
 - Supuestos de la demo, a confirmar: cuenta el mes en que se hace el cambio; si el horario nuevo cuesta más, paga la
   diferencia; si cuesta menos, le queda a favor; una semana de un fijo todavía no se mueve desde ahí.
+- **Ingreso:** mail y clave. Si la olvida, la recupera solo con un código por mail (dura 10 minutos). Solo entra quien ya está
+  cargado como profesional, y no tiene acceso al panel del equipo.
+- **Arranque interno:** la página no tiene ningún link desde la web pública. Primero la usa y la prueba el equipo.
 - Cancelar es aparte y no cambió: más de 72 horas, saldo a favor por dos meses; menos, sin reintegro.
 
 ## Falta definir

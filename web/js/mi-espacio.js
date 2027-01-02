@@ -3,6 +3,7 @@
 // "avisame si se libera". Los datos del profesional son de prueba y viven solo en esta página;
 // la disponibilidad y los precios salen del simulador de siempre.
 import { crearCliente, esc, pesos, hoyAR, horaAR, sumarDias, diaSemana, fechaLarga, fechaCorta, horaTxt, rangos, precioHora, DIAS } from './comun.js';
+import { crearAcceso } from './acceso.js';
 import { crearAsistenteEspacio } from './mi-asistente.js';
 import { CATALOGO, POLITICA, personas } from './catalogo.js';
 
@@ -427,9 +428,8 @@ const asistente = crearAsistenteEspacio({
 });
 
 // ---------------------------------------------------------------- entrada
-$('#f-entrar').onsubmit = (e) => { e.preventDefault(); yo.mail = $('#e-mail').value; $('#mail-enviado').textContent = yo.mail; $('#f-entrar').classList.add('oculto'); $('#link-enviado').classList.remove('oculto'); };
-$('#abrir-link').onclick = () => { $('#v-entrar').classList.add('oculto'); $('#v-app').classList.remove('oculto'); refrescar(); buscar(); };
-$('#salir').onclick = () => { $('#v-app').classList.add('oculto'); $('#v-entrar').classList.remove('oculto'); $('#f-entrar').classList.remove('oculto'); $('#link-enviado').classList.add('oculto'); };
+const acceso = crearAcceso({ $, esc, alEntrar: (mail) => { yo.mail = mail; yo.nombre = mail.startsWith('lucia') ? 'Lucía Fernández' : 'Laura Gómez'; $('#v-entrar').classList.add('oculto'); $('#v-app').classList.remove('oculto'); refrescar(); buscar(); } });
+$('#salir').onclick = () => { $('#v-app').classList.add('oculto'); $('#v-entrar').classList.remove('oculto'); acceso.mostrar(); };
 
 const [c, p] = await Promise.all([sb.from('config').select('clave, valor'), sb.from('precios').select('modalidad, franja, valor, vigente_desde')]);
 Object.assign(cfg, Object.fromEntries((c.data || []).map((r) => [r.clave, r.valor])));
