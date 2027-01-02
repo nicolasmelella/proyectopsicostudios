@@ -114,6 +114,7 @@
     .bk-resp { display: flex; gap: 10px; align-items: flex-start; max-width: 820px; margin: 14px auto 0; background: #fff; color: var(--texto); border-radius: 18px;
       padding: 12px 16px; text-align: left; box-shadow: 0 10px 30px rgba(0,0,0,.2); }
     .bk-resp p { margin: 4px 0 0; font-size: 1.02rem; }
+    .bk-acc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .bk-acc:empty { display: none; } .bk-acc .btn { min-height: 44px; }
     .o-filtros { display: flex; align-items: center; gap: 12px; max-width: 940px; margin: 30px auto 0; color: rgba(255,255,255,.75); font: 700 .74rem var(--f-tit); letter-spacing: .14em; text-transform: uppercase; }
     .o-filtros::before, .o-filtros::after { content: ""; flex: 1; height: 1px; background: rgba(255,255,255,.3); }
     .o-filtros + .buscador { margin-top: 12px; }
@@ -248,21 +249,21 @@
         Desde <b id="desde-precio">—</b> la hora, con wifi, café y sala de espera.</p>
 
       <!-- Bianki: lo primero para buscar -->
-      <form class="bianki-g" id="bianki" role="search" aria-label="Buscar con Bianki">
+      <form class="bianki-g" id="bianki" role="search" aria-label="Preguntarle a Bianki">
         <span class="bk-av" aria-hidden="true">B</span>
-        <div class="bk-campo"><label for="bk-texto">Contale a Bianki qué necesitás</label>
+        <div class="bk-campo"><label for="bk-texto">Preguntale a Bianki o contale qué necesitás</label>
           <input id="bk-texto" maxlength="200" autocomplete="off" enterkeyhint="search" placeholder="Ej: el jueves a las 17, 2 horas, con sillones"></div>
         <button type="button" class="bk-mic oculto" id="bk-mic" aria-label="Dictarle a Bianki"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
-        <button class="btn btn-azul bk-ir">Buscar</button>
+        <button class="btn btn-azul bk-ir">Enviar</button>
       </form>
-      <div class="bk-resp oculto" id="bk-resp" role="status" aria-live="polite"><span class="bk-av chica" aria-hidden="true">B</span><p></p></div>
+      <div class="bk-resp oculto" id="bk-resp" role="status" aria-live="polite"><span class="bk-av chica" aria-hidden="true">B</span><div><p></p><div class="bk-acc"></div></div></div>
       <div class="frecuentes" aria-label="Ejemplos para Bianki">
         <p>Probá decirle</p>
         <button type="button" class="chip-h" data-decir>Hoy a la tarde, 1 hora</button>
-        <button type="button" class="chip-h" data-decir>Mañana a la mañana con escritorio</button>
+        <button type="button" class="chip-h" data-decir>¿Cuánto sale?</button>
         <button type="button" class="chip-h" data-decir>El sábado a las 10, 2 horas</button>
-        <button type="button" class="chip-h" data-decir>Con sillones el lunes a las 18</button>
-        <button type="button" class="chip-h" data-decir>Para grupos el viernes a las 17, 2 horas</button>
+        <button type="button" class="chip-h" data-decir>¿Qué incluye?</button>
+        <button type="button" class="chip-h" data-decir>Quiero cambiar mi hora</button>
         <button type="button" class="chip-h" data-decir>Fijo los martes a las 15, 2 horas</button>
       </div>
       <p class="o-filtros"><span>o elegí con filtros</span></p>

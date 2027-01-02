@@ -3,8 +3,8 @@
 import { crearCliente, esDemo, esc, pesos, hoyAR, horaAR, sumarDias, diaSemana, fechaLarga, horaTxt, rangos, precioHora, mensajeError, DIAS_CORTOS } from './comun.js';
 import { WHATSAPP_AYUDA } from './config.js';
 import { plano3d, plano2d } from './plano3d.js';
-import { CATALOGO } from './catalogo.js';
-import { preguntar as preguntarBianki, completar as completarBusqueda } from './bianki.js';
+import { CATALOGO, INCLUYE, POLITICA } from './catalogo.js';
+import { preguntar as preguntarBianki, completar as completarBusqueda, responderTema, tambienBusca } from './bianki.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -626,10 +626,18 @@ $('#bianki').onsubmit = async (e) => {
   $('#bianki').classList.add('pensando'); resp.textContent = 'Bianki está buscando…'; resp.classList.remove('oculto');
   try {
     const r = await preguntarBianki(sb, texto, hoyAR(), { demo: esDemo() });
-    resp.textContent = await aplicarBusqueda(r);
+    const dicho = responderTema(r.tema, { precio: (m, h) => { const v = precioHora(st.precios, st.cfg, m, h, hoyAR()); return v ? pesos(v) : ''; },
+      apertura: Number(st.cfg.hora_apertura || 8), corte: Number(st.cfg.hora_fin_manana || 13), cierre: Number(st.cfg.hora_cierre || 21),
+      minFijoTarde: Number(st.cfg.min_horas_fijo_tarde || 2), diaPago: Number(st.cfg.dia_limite_pago_fijo || 10), incluye: INCLUYE, politica: POLITICA.corta });
+    if (dicho && !tambienBusca(r)) {
+      resp.textContent = dicho.texto;
+      if (dicho.whatsapp) { const a = document.createElement('a'); a.href = `https://wa.me/${WHATSAPP_AYUDA}?text=${encodeURIComponent(dicho.whatsapp)}`; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Seguir por WhatsApp'; resp.append(' ', a); }
+      return;
+    }
+    resp.textContent = (dicho ? `${dicho.texto} ` : '') + await aplicarBusqueda(r);
     ($(`#fila-${st.hora}`) || $('#slot')).scrollIntoView({ behavior: reducido() ? 'auto' : 'smooth', block: 'center' });
   } catch (err) { resp.textContent = mensajeError(err); }
-  $('#bianki').classList.remove('pensando');
+  finally { $('#bianki').classList.remove('pensando'); }
 };
 // Dictado por voz (si el navegador lo permite)
 const Voz = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;

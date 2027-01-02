@@ -2,8 +2,8 @@
 // directo al formulario de reserva. Usa la misma disponibilidad y los mismos precios de siempre.
 import { crearCliente, esDemo, esc, pesos, hoyAR, horaAR, sumarDias, diaSemana, fechaLarga, fechaCorta, horaTxt, rangos, precioHora, mensajeError, linkWhatsApp } from './comun.js';
 import { WHATSAPP_AYUDA } from './config.js';
-import { CATALOGO, POLITICA, personas, maxPersonas } from './catalogo.js';
-import { preguntar as preguntarBianki, completar as completarBusqueda } from './bianki.js';
+import { CATALOGO, INCLUYE, POLITICA, personas, maxPersonas } from './catalogo.js';
+import { preguntar as preguntarBianki, completar as completarBusqueda, responderTema, tambienBusca } from './bianki.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -321,16 +321,27 @@ function resumenBusqueda() {
   const tipo = st.tipo !== 'todos' ? `, ${TIPOS[st.tipo].toLowerCase()}` : '';
   return st.modo === 'fijo' ? `todos los ${DIAS_PL[st.dia]} a las ${horaTxt(st.hora)}, ${horas}${tipo}` : `el ${fechaLarga(st.fecha).toLowerCase()} a las ${horaTxt(st.hora)}, ${horas}${tipo}`;
 }
-const respuesta = (t) => { const r = $('#bk-resp'); r.classList.remove('oculto'); $('p', r).textContent = t; };
+const respuesta = (t) => { const r = $('#bk-resp'); r.classList.remove('oculto'); $('p', r).textContent = t; $('.bk-acc', r).innerHTML = ''; };
+// Botones debajo de la respuesta: seguir por WhatsApp (con el mensaje ya escrito) o buscar un horario
+function acciones({ whatsapp, buscar: conBuscar }) {
+  const d = $('#bk-resp .bk-acc');
+  d.innerHTML = `${conBuscar ? '<button type="button" class="btn btn-azul">Buscar un horario</button>' : ''}${whatsapp ? `<a class="btn ${conBuscar ? 'btn-linea' : 'btn-azul'}" target="_blank" rel="noopener" href="${esc(linkWhatsApp(WHATSAPP_AYUDA, whatsapp))}">Seguir por WhatsApp</a>` : ''}`;
+  $('button', d)?.addEventListener('click', () => { const i = $('#bk-texto'); i.value = ''; i.placeholder = '¿Qué día y a qué hora?'; i.focus(); });
+}
+const contestar = (tema) => responderTema(tema, { precio: (m, h) => { const v = precioHora(st.precios, st.cfg, m, h, hoyAR()); return v ? pesos(v) : ''; },
+  apertura: apertura(), corte: corte(), cierre: cierre(), minFijoTarde: cfgN('min_horas_fijo_tarde', 2), diaPago: cfgN('dia_limite_pago_fijo', 10), incluye: INCLUYE, politica: POLITICA.corta });
 $('#bianki').onsubmit = async (e) => {
   e.preventDefault();
   const texto = $('#bk-texto').value.trim();
   if (texto.length < 3) return $('#bk-texto').focus();
-  $('#bianki').classList.add('pensando'); respuesta('Dejame ver qué hay libre…');
+  $('#bianki').classList.add('pensando'); respuesta('Dejame ver…');
   try {
     const r0 = await preguntarBianki(sb, texto, hoyAR(), { demo: esDemo() });
     if (r0.limite) { respuesta('Me hiciste muchas preguntas seguidas. Probá en un rato o usá los filtros de abajo.'); return; }
-    if (!r0.entendido) { respuesta('No llegué a entenderte. Decime el día, la hora y qué necesitás, por ejemplo: "el jueves a las 17, 2 horas, con sillones".'); return; }
+    const dicho = contestar(r0.tema);
+    if (dicho && !tambienBusca(r0)) { respuesta(dicho.texto); acciones(dicho); return; }
+    if (!r0.entendido) { respuesta('No llegué a entenderte. Decime el día y la hora, por ejemplo "el jueves a las 17, 2 horas, con sillones", o preguntame por precios, pagos o qué incluye.');
+      acciones({ whatsapp: `Hola! Quería consultar: ${texto}` }); return; }
     const r = completarBusqueda(r0, hoyAR(), horaAR());
     st.consultorio = null;
     if (r.modo === 'fijo') { st.modo = 'fijo'; if (r.dia_semana) st.dia = r.dia_semana; } else { st.modo = 'horas'; if (r.fecha) st.fecha = r.fecha; }
@@ -341,9 +352,9 @@ $('#bianki').onsubmit = async (e) => {
     if (st.hora + st.dur > cierre()) st.hora = Math.max(apertura(), cierre() - st.dur);
     pintarBuscador();
     await buscar({ desplazar: false });
-    respuesta(st.ultimo
+    respuesta((dicho ? `${dicho.texto} ` : '') + (st.ultimo
       ? `Busqué ${resumenBusqueda()}: hay ${st.ultimo} ${st.ultimo === 1 ? 'consultorio libre' : 'consultorios libres'}${st.modo === 'fijo' ? ' todas las semanas' : ''}. Te los muestro abajo.`
-      : `Busqué ${resumenBusqueda()} y está completo. Abajo te dejo los horarios más cercanos con lugar.`);
+      : `Busqué ${resumenBusqueda()} y está completo. Abajo te dejo los horarios más cercanos con lugar.`));
   } catch (err) { respuesta(mensajeError(err)); }
   finally { $('#bianki').classList.remove('pensando'); }
 };

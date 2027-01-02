@@ -122,3 +122,13 @@ En "Mi espacio" se mueve con el botón **Mover hora**. Escribiendo, se hace por 
 - Cuándo insistir y con qué tono.
 - Fijos: cómo se anota la respuesta (mientras no haya WhatsApp conectado, la carga el equipo) y hasta qué día se espera.
 - Fijos: qué cuenta como "en riesgo" (por ejemplo, pagos atrasados o varias semanas sin venir).
+
+## Bianki (página principal) y el asistente de WhatsApp
+
+Los dos usan la misma agenda, los mismos precios y las mismas reglas. Se reparten el trabajo:
+
+- **Bianki, en la web:** para quien busca. Contesta lo básico (precios, pago, qué incluye, horarios) y muestra lo que hay libre. No sabe quién escribe.
+- **WhatsApp:** para quien ya alquila. Mover una hora, comprobantes y reservas hechas. Ahí se reconoce a la persona por su número.
+
+Cuando a Bianki le piden algo de una reserva, dice la regla y abre WhatsApp con el mensaje ya escrito. La IA solo dice de qué es
+la pregunta; el texto lo arma la web con los datos del sistema (`web/js/bianki.js`).
