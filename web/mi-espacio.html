@@ -38,28 +38,44 @@
     .btn-bloque { width: 100%; }
     .lnk { background: none; border: 0; color: var(--azul); font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0; }
     .pill { display: inline-block; border-radius: 999px; padding: 3px 10px; font: 700 .74rem var(--f-tit); }
-    .pill.ok { background: var(--verde-f); color: var(--verde); } .pill.alerta { background: var(--ambar-f); color: var(--ambar); } .pill.info { background: #e6ecf5; color: var(--azul); }
+    .pill.ok { background: var(--verde-f); color: var(--verde); } .pill.alerta { background: var(--ambar-f); color: var(--ambar); } .pill.info { background: #e6ecf5; color: var(--azul); } .pill.no { background: #fbe3e3; color: #9b1c1c; }
     .tarjeta { background: #fff; border: 1px solid var(--linea); border-radius: 18px; padding: 18px; }
     .suave { color: var(--gris); }
+
+ /* fijo y flotante: cada uno con su color */
+    .tipo { display: inline-block; border-radius: 999px; padding: 3px 11px; font: 800 .74rem var(--f-tit); vertical-align: 1px; }
+    .tipo.fijo { background: var(--azul); color: #fff; } .tipo.flotante { background: #f3b6d2; color: #4d1233; }
+    .tipo-fijo { border-left: 6px solid var(--azul) !important; } .tipo-flotante { border-left: 6px solid #e88ab6 !important; }
+    .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .modos p { margin: 8px 0 12px; }
+    .leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; font-size: .95rem; }
 
     /* entrada */
     .entrar { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: linear-gradient(160deg, var(--azul), #2a3f86); }
     .entrar .tarjeta { max-width: 420px; width: 100%; text-align: center; padding: 30px 26px; }
     .entrar img { height: 46px; margin: 0 auto 14px; }
-    .entrar input { width: 100%; border: 1px solid var(--linea); border-radius: 12px; padding: 12px 14px; margin: 16px 0 12px; }
+    .entrar form { text-align: left; margin-top: 16px; } .entrar h2 { font-size: 1.15rem; } .entrar form p { margin: 4px 0 0; }
+    .entrar label { display: block; font: 700 .8rem var(--f-tit); margin: 12px 0 4px; }
+    .entrar input { width: 100%; border: 1px solid var(--linea); border-radius: 12px; padding: 12px 14px; }
+    .entrar form .btn { margin-top: 16px; } .entrar form .nota { margin-top: 12px; }
+    .clave { position: relative; } .clave input { padding-right: 84px; }
+    .clave button { position: absolute; right: 6px; top: 6px; bottom: 6px; border: 0; background: none; color: var(--azul); font-weight: 700; padding: 0 10px; cursor: pointer; }
+    .ac-links { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+    .ac-social { display: grid; gap: 10px; margin-top: 16px; } .ac-social .btn { white-space: normal; padding-inline: 12px; } .ac-social { grid-template-columns: minmax(0, 1fr); } .ac-social [data-social] { background: #fff; border-color: #c9cedb; color: var(--texto); }
+    .ac-o { display: flex; align-items: center; gap: 10px; margin: 16px 0 -6px; color: var(--gris); font-size: .9rem; } .ac-o::before, .ac-o::after { content: ""; flex: 1; height: 1px; background: var(--linea); }
+    .ac-mail { background: #fff7d6; color: #5c4600; border-radius: 12px; padding: 10px 12px; margin-top: 12px; }
 
     /* encabezado */
     .cab { background: var(--azul); color: #fff; }
     .cab .ancho { display: flex; align-items: center; gap: 14px; min-height: 62px; }
     .cab img { height: 36px; width: auto; }
     .cab .der { margin-left: auto; display: flex; gap: 10px; align-items: center; }
-    .saldo { background: rgba(255,255,255,.14); border-radius: 999px; padding: 6px 12px; font: 700 .85rem var(--f-tit); }
     .cab .btn-borde { background: transparent; color: #fff; border-color: rgba(255,255,255,.5); }
     .hola { padding: 26px 0 8px; }
     .hola h1 { font-size: 1.7rem; }
     .proxima { display: flex; gap: 16px; align-items: center; margin-top: 14px; }
     .proxima img { width: 120px; height: 84px; object-fit: cover; border-radius: 12px; }
-    .proxima .txt { flex: 1; min-width: 0; }
+    .proxima { flex-wrap: wrap; } .proxima .txt { flex: 1; min-width: 0; }
+    .px-acc { display: flex; gap: 8px; flex-wrap: wrap; } .px-no { flex-basis: 100%; margin: 0; font-size: .9rem; }
     .aviso-libre { background: #fff; border: 2px solid var(--verde); border-radius: 18px; padding: 14px 18px; margin-top: 14px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
     .aviso-libre p { margin: 0; flex: 1; min-width: 220px; }
 
@@ -97,6 +113,27 @@
     .numeros b { display: block; font: 800 1.15rem var(--f-tit); }
     .numeros small { color: var(--gris); }
 
+    /* demo de WhatsApp: el celular del profesional y el panel del equipo, lado a lado */
+    .abrir-wa { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; } .abrir-wa .btn { background: #1f7a4d; color: #fff; }
+    .wa { position: fixed; inset: 0; z-index: 40; background: var(--fondo); display: flex; flex-direction: column; }
+    .wa-top { background: var(--azul); color: #fff; padding: 10px 16px; display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+    .wa-top strong { font: 700 1rem var(--f-tit); }
+    .wa-lados { display: none; gap: 6px; padding: 10px 12px 0; } .wa-lados button { flex: 1; border: 1px solid var(--linea); background: #fff; color: var(--gris); border-radius: 999px; padding: 9px 8px; font: 700 .85rem var(--f-tit); }
+    .wa-lados button[aria-pressed="true"] { background: var(--azul); color: #fff; }
+    .wa-dos { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 520px); gap: 24px; justify-content: center; padding: 16px; }
+    .wa-lado { display: flex; flex-direction: column; min-height: 0; background: #fff; border: 1px solid var(--linea); border-radius: 18px; overflow: hidden; }
+    .wa-cab { padding: 10px 14px; border-bottom: 1px solid var(--linea); } .wa-cab strong { font: 700 1rem var(--f-tit); } .wa-cab small { display: block; color: var(--gris); }
+    .wa-lado.cel .wa-cab { background: #1f7a4d; color: #fff; border: 0; } .wa-lado.cel .wa-cab small { color: #e3f3ea; }
+    .wa-chat { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 8px; background: #efe9e1; } .panel .wa-chat { background: var(--fondo); }
+    .wa-m { max-width: 86%; align-self: flex-start; background: #fff; border-radius: 4px 14px 14px 14px; padding: 8px 12px; overflow-wrap: anywhere; } .wa-m.mia { align-self: flex-end; background: #d9f5cf; border-radius: 14px 4px 14px 14px; }
+    .panel .wa-m.mia { background: #dfe7f2; } .panel .wa-m.equipo { background: #fbdcea; }
+    .wa-hora { display: block; text-align: right; color: #5b6472; font-size: .75rem; } .wa-de { display: block; font-weight: 700; color: var(--azul); }
+    .wa-nota { align-self: center; text-align: center; background: #fff6d6; border-radius: 10px; padding: 6px 12px; font-size: .88rem; }
+    .wa-ops { display: grid; gap: 4px; width: 86%; } .wa-ops button { border: 0; background: #fff; color: #14613b; border-radius: 10px; padding: 10px 12px; font: 700 .92rem var(--f-txt, inherit); cursor: pointer; }
+    .wa-ej { padding: 8px 12px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .88rem; } .wa-ej .lnk { text-align: left; }
+    .wa-form { display: flex; gap: 8px; padding: 10px 12px; } .wa-form input { flex: 1; min-width: 0; border: 1px solid var(--linea); border-radius: 999px; padding: 11px 16px; }
+    .wa-estado { padding: 8px 14px; font-size: .9rem; border-bottom: 1px solid var(--linea); }
+    @media (max-width: 800px) { .wa-lados { display: flex; } .wa-dos { grid-template-columns: minmax(0, 1fr); padding: 10px 12px 12px; } .wa[data-lado="cel"] .panel, .wa[data-lado="panel"] .cel { display: none; } }
     /* ventana */
     .capa { position: fixed; inset: 0; z-index: 60; background: rgba(8,14,30,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
     .hoja { background: #fff; border-radius: 20px; max-width: 520px; width: 100%; max-height: 92vh; overflow: auto; padding: 22px; position: relative; }
@@ -110,6 +147,9 @@
     .opciones { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
     .opciones label { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--linea); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
     .opciones input { margin-top: 4px; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .pasos { display: grid; gap: 12px; margin: 12px 0; } .pasos > div { display: flex; gap: 10px; } .pasos b { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--azul); color: #fff; display: grid; place-items: center; font: 800 .85rem var(--f-tit); }
+    .pasos span { min-width: 0; } .pasos input { display: block; width: 100%; margin: 6px 0; } .pasos small { display: block; }
     .campos2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .campos2 label { font: 700 .72rem var(--f-tit); display: block; margin-bottom: 3px; }
     .campos2 input, .campos2 select { width: 100%; border: 1px solid var(--linea); border-radius: 10px; padding: 9px 10px; }
@@ -118,15 +158,14 @@
     .demo-barra button { margin-left: 8px; }
 
     @media (max-width: 860px) {
-      .filtros { grid-template-columns: 1fr 1fr; } .filtros .btn { grid-column: 1 / -1; }
+      .filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filtros .btn { grid-column: 1 / -1; }
       .grilla { grid-template-columns: 1fr 1fr; }
     }
     @media (max-width: 560px) {
-      .grilla { grid-template-columns: 1fr; }
+      .grilla, .modos { grid-template-columns: 1fr; }
       .proxima { flex-wrap: wrap; }
       .proxima img { width: 84px; height: 64px; }
-      .proxima .btn { width: 100%; }
-      .cab .saldo { font-size: .78rem; padding: 4px 10px; }
+      .px-acc { width: 100%; } .px-acc .btn { flex: 1 1 40%; }
       .hola h1 { font-size: 1.4rem; }
       .tabs { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; }
       .numeros { gap: 6px; } .numeros > div { padding: 8px; } .numeros b { font-size: .95rem; }
@@ -141,14 +180,7 @@
       <img src="img/logo-azul.png" alt="Psico Studios" width="83" height="46">
       <h1 style="font-size:1.4rem">Mi espacio</h1>
       <p class="suave" style="margin:6px 0 0">Tus reservas, tu horario fijo y tus pagos, en un solo lugar.</p>
-      <form id="f-entrar">
-        <input type="email" id="e-mail" required placeholder="Tu mail" value="laura.gomez@ejemplo.com" aria-label="Tu mail">
-        <button class="btn btn-azul btn-bloque">Mandame el link para entrar</button>
-      </form>
-      <div class="oculto" id="link-enviado">
-        <p class="nota ok" style="text-align:left">Te mandamos un link a <strong id="mail-enviado"></strong>. Abrilo desde tu celular o compu y entrás directo, sin contraseña.</p>
-        <button class="btn btn-rosa btn-bloque" id="abrir-link">Abrir el link (demo)</button>
-      </div>
+      <div id="acceso"></div>
       <p class="suave" style="font-size:.85rem;margin:14px 0 0">Es una demo con datos de prueba.</p>
     </div>
   </section>
@@ -159,10 +191,11 @@
     <header class="cab"><div class="ancho">
       <a href="./?demo"><img src="img/logo-crema.png" alt="Psico Studios" width="65" height="36"></a>
       <strong>Mi espacio</strong>
-      <div class="der"><span class="saldo" id="saldo-cab"></span><button class="btn btn-borde btn-chico" id="salir">Salir</button></div>
+      <div class="der"><button class="btn btn-borde btn-chico" id="salir">Salir</button></div>
     </div></header>
     <main class="ancho" style="padding-bottom:70px">
-      <div class="hola"><h1 id="hola"></h1><div id="proxima"></div><div id="aviso-libre"></div></div>
+      <div class="hola"><h1 id="hola"></h1><div id="por-unir"></div><div id="proxima"></div><div id="aviso-libre"></div>
+        <p class="abrir-wa"><button class="btn btn-chico" id="abrir-wa">Mover una hora por WhatsApp</button> <small class="suave">Demo</small></p></div>
       <nav class="tabs" role="tablist" aria-label="Secciones">
         <button role="tab" data-tab="reservar" aria-selected="true">Reservar</button>
         <button role="tab" data-tab="reservas" aria-selected="false">Mis reservas</button>
@@ -186,6 +219,22 @@
       <section data-vista="fijo" class="oculto"><div id="mi-fijo"></div></section>
       <section data-vista="avisos" class="oculto"><div id="mis-avisos"></div></section>
     </main>
+  </div>
+
+  <!-- Demo: la misma charla vista desde el celular y desde el panel -->
+  <div class="wa oculto" id="wa" data-lado="cel" role="dialog" aria-modal="true" aria-label="Demo de WhatsApp">
+    <div class="wa-top"><strong>Demo de WhatsApp</strong><button class="btn btn-borde btn-chico" id="wa-cerrar">Volver a la página</button></div>
+    <div class="wa-lados"><button type="button" data-lado-wa="cel" aria-pressed="true">Celular del psicólogo</button><button type="button" data-lado-wa="panel" aria-pressed="false">Panel del equipo</button></div>
+    <div class="wa-dos">
+      <section class="wa-lado cel"><div class="wa-cab"><strong>Psico Studios</strong><small>Lo que ve el psicólogo en su WhatsApp</small></div>
+        <div class="wa-chat" id="wa-cel" role="log" aria-live="polite"></div>
+        <div class="wa-ej" id="wa-ejemplos"></div>
+        <form class="wa-form" id="wa-form"><input id="wa-texto" maxlength="300" autocomplete="off" aria-label="Escribir como el psicólogo" placeholder="Escribí un mensaje"><button class="btn btn-azul">Enviar</button></form></section>
+      <section class="wa-lado panel"><div class="wa-cab"><strong id="wa-quien"></strong><small>Lo que ven ustedes en el panel, en Asistente</small></div>
+        <div class="wa-estado"><span id="wa-estado"></span> <button type="button" class="lnk oculto" id="wa-devolver">Devolver al automático</button></div>
+        <div class="wa-chat" id="wa-panel" role="log"></div>
+        <form class="wa-form" id="wa-form-panel"><input id="wa-texto-panel" maxlength="300" autocomplete="off" aria-label="Contestar como el equipo" placeholder="Contestar como el equipo"><button class="btn btn-azul">Enviar</button></form></section>
+    </div>
   </div>
 
   <div class="capa oculto" id="capa" role="dialog" aria-modal="true"><div class="hoja" id="hoja"></div></div>

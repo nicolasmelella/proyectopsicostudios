@@ -50,10 +50,11 @@ create temp table res as select * from public.resumen_disponibilidad(public.hoy_
 select pg_temp.ok((select count(*) > 40 from res), 'el resumen trae todos los días hábiles de los 2 meses');
 select pg_temp.ok((select bool_and(libres <= total and total >= 0) from res), 'en cada día, libres ≤ posibles');
 select pg_temp.ok((select max(fecha) <= public.fecha_maxima_reserva() from res), 'el resumen no pasa del límite');
-select pg_temp.ok((select libres = total - 1 from res where fecha = (select ultimo from lim)),
-                  'una reserva de 1 hora descuenta 1 lugar ese día');
 select pg_temp.ok((select count(*) = 0 from res where extract(isodow from fecha) = 7), 'los domingos no aparecen');
 reset role;
+-- Ese día también puede caer un fijo de las pruebas anteriores: se descuenta todo lo ocupado
+select pg_temp.ok((select libres = total - (select count(*) from public.ocupaciones o where o.fecha = res.fecha) from res where fecha = (select ultimo from lim)),
+                  'cada hora ocupada descuenta 1 lugar ese día');
 
 \o
 select 'PRUEBAS DEL CALENDARIO PASARON' as resultado;

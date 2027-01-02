@@ -152,6 +152,17 @@
     .item h3 { margin-bottom: .2em; }
     .item .acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: .8em; }
     .pill { display: inline-block; font-size: .72rem; font-weight: 700; padding: .2em .6em; border-radius: 999px; }
+    .qp-cab { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+    .qp-monto { color: var(--error); font-size: 1.15rem; white-space: nowrap; }
+    .qp-items { list-style: none; margin: .6em 0 0; padding: 0; }
+    .qp-items li { display: flex; justify-content: space-between; gap: 10px; padding: .5em 0; border-top: 1px solid var(--borde); }
+    .qp-der { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; white-space: nowrap; }
+    .cw-charla { margin-top: .7em; } .cw-charla summary { cursor: pointer; font-weight: 600; color: var(--azul); }
+    .cw-charla p { background: #f1f3f8; border-radius: 12px; padding: 8px 12px; margin: 8px 24px 0 0; } .cw-charla p.eq { background: #e3f1e9; margin: 8px 0 0 24px; }
+    .co-precio { font-size: 2.2rem; font-weight: 800; color: var(--azul); line-height: 1.2; }
+    .co-precio small { font-size: 1rem; font-weight: 400; color: var(--texto-suave); }
+    @media (min-width: 1150px) { #co-sugerencia { grid-column: span 2; } }
+    .co-tabla { overflow-x: auto; }
     .pill-ok { background: var(--ok-fondo); color: var(--ok); }
     .pill-alerta { background: var(--alerta-fondo); color: var(--alerta); }
     .pill-error { background: var(--error-fondo); color: var(--error); }
@@ -526,8 +537,10 @@
         </div>
         <div id="ci-resp" aria-live="polite"></div>
       </div>
+      <nav class="subtabs oculto" data-de="pendientes" role="tablist" aria-label="Pendientes">
+        <button role="tab" data-tab="pendientes">Pagos y pedidos</button><button role="tab" data-tab="controles">Controles <span class="badge oculto" id="badge-controles"></span></button></nav>
       <nav class="subtabs oculto" data-de="cobros" role="tablist" aria-label="Cobros">
-        <button role="tab" data-tab="caja">Caja del mes</button><button role="tab" data-tab="fijos">Fijos</button></nav>
+        <button role="tab" data-tab="quien-pago">Quién pagó</button><button role="tab" data-tab="caja">Caja del mes</button><button role="tab" data-tab="fijos">Fijos</button><button role="tab" data-tab="costos">Costos y precio</button></nav>
       <nav class="subtabs oculto" data-de="ajustes" role="tablist" aria-label="Ajustes">
         <button role="tab" data-tab="ajustes">Precios y ajustes</button>
         <button role="tab" data-tab="asistente">Asistente <span class="badge oculto" id="badge-asis"></span></button>
@@ -684,6 +697,15 @@
         </form>
         <div id="caja-gastos" style="margin-top:12px"></div>
       </section>
+
+      <!-- CONTROLES: pagos de la semana y WhatsApp (solo en la demo) -->
+      <section data-vista="controles" class="oculto"><div id="control-semana"></div><div id="control-wa" style="margin-top:34px"></div></section>
+
+      <!-- QUIÉN PAGÓ (fijos y por horas juntos) -->
+      <section data-vista="quien-pago" class="oculto"><div id="quien-pago"></div></section>
+
+      <!-- COSTOS Y PRECIO -->
+      <section data-vista="costos" class="oculto"><div id="costos"></div></section>
 
       <!-- FIJOS -->
       <section data-vista="fijos" class="oculto">

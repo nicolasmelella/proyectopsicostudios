@@ -61,14 +61,22 @@ Responde con los permisos del usuario del panel de esa persona.
 
 ## Clientes que ya alquilan: mover y liberar horarios
 
-El asistente reconoce a la persona por su WhatsApp y ve sus turnos, su horario fijo y sus horas a favor. Reglas (decididas por el equipo):
+El asistente reconoce a la persona por su WhatsApp y ve sus turnos y su horario fijo. Reglas (decididas por el equipo; las aplica
+la base, `supabase/32_mover_horas.sql`, no la IA):
+
+**Nunca se devuelve plata ni quedan horas a favor: la hora se reemplaza por otro horario.**
 
 | Pide | Qué hace el asistente |
 |---|---|
-| Mover un turno por horas, o **una semana** de su fijo, a otro día/hora/consultorio libre | Lo mueve si faltan **24 horas o más** (configurable). Misma duración. Si el horario nuevo cuesta más, **la diferencia queda como saldo a pagar** |
-| “Esta semana no voy” (fijo) | Libera ese día para otros. Si **ya pagó el mes**, le quedan **horas a favor** por 30 días (configurable) y le ofrece recuperarlas; si **no pagó el mes**, esa semana **no se le cobra** (igual que cuando la libera el equipo) |
-| Recuperar horas a favor | Reserva otro horario libre; si la franja es más cara, paga la diferencia |
-| Con **menos de 24 hs**, cambiar la duración, cambiar el fijo para siempre | Lo pasa al equipo |
+| Mover un turno por horas, o **una semana** de su fijo | Ofrece hasta 2 horarios libres. Se puede hasta **48 horas antes** y **2 veces por mes** por persona. Misma duración |
+| El horario nuevo **cuesta más** | Guarda el lugar 30 minutos y pide la diferencia. Con la captura hace el cambio y lo deja *Para atender*, para revisar el comprobante. Si no llega, se libera solo y todo queda como estaba |
+| El horario nuevo **cuesta menos** | Lo mueve. No se devuelve la diferencia |
+| “Esta semana no voy” (fijo) | Primero ofrece moverla. Si la libera: con el **mes pago** no se devuelve; con el mes **sin pagar** y 48 horas o más, esa semana no se cobra (con menos, lo ve el equipo) |
+| Cancelar un turno ya pago | Avisa que no se devuelve y ofrece otro horario. Si igual quiere, lo cancela |
+| Menos de 48 horas, o ya usó los 2 cambios | No se cambia y la hora se paga igual. Si insiste, lo pasa al equipo |
+| Cambiar la duración o el fijo para siempre | Lo pasa al equipo |
+
+El equipo puede hacer excepciones desde el panel; ahí la diferencia sí puede quedar sin pagar.
 
 - Cada cambio queda en la agenda (con un comentario “movida por el asistente”) y en *Asistente → Conversaciones*, debajo del chat.
 - **Seguridad:** el asistente reconoce a cada persona **solo por el número de WhatsApp** (un nombre o un mail los puede escribir cualquiera).
@@ -82,7 +90,6 @@ Cuando el pedido no entra en las reglas, el asistente **deja el cambio armado** 
 | Caso | Qué deja armado |
 |---|---|
 | Escribe alguien que **no reconoce** por su WhatsApp y dice quién es (“soy Graciela, mi fijo de los jueves…”) | El cambio pedido, con la **ficha sugerida** por el nombre y el horario que dijo (sin contarle a la persona qué figura a su nombre) |
-| Aviso con **menos de 24 hs** | El cambio pedido |
 | “Transfiero más tarde” | Más tiempo para pagar la seña |
 | “Quiero conocer el espacio” | Una visita con los días y horarios que le quedan cómodos (ustedes eligen día y hora al aprobar) |
 
@@ -90,7 +97,6 @@ Cuando el pedido no entra en las reglas, el asistente **deja el cambio armado** 
 - **Aprobar:** se hace el cambio, el WhatsApp de la persona queda **vinculado a su ficha** (la próxima vez lo hace solo) y el asistente le avisa por WhatsApp.
 - **Rechazar:** se suelta el lugar guardado y se le avisa, con el motivo si lo escriben.
 - También existe **“¿Ya alquila? Vincular con su ficha”** en cada chat, para vincular sin que haya un pedido.
-- Supuesto a confirmar: si el horario nuevo es **más barato**, no se devuelve la diferencia.
 
 ## Recordatorios de pago (solo si los autoriza el equipo)
 
@@ -160,6 +166,7 @@ Así nadie le puede “enseñar” un precio falso o una regla inventada por cha
 ### 1. Base de datos
 Supabase → **SQL Editor** → pegá `supabase/20_asistente.sql` entero → **Run**.
 Tiene que decir *“Asistente de WhatsApp instalado (apagado y en modo prueba)”*. Arranca **apagado**.
+Después, lo mismo con `supabase/32_mover_horas.sql` (las reglas para mover horas).
 
 ### 2. Clave de Claude (Anthropic)
 1. Entrá a <https://console.anthropic.com> → creá la cuenta de Psico Studios → **Billing**: cargá saldo o una tarjeta.
@@ -233,8 +240,7 @@ Para apagarlo en cualquier momento: **Asistente prendido: No** (los mensajes se 
 | Seguimiento | Sí | Una vez, a quien consultó y no reservó (solo dentro de las 24 hs que deja WhatsApp) |
 | Horas antes del seguimiento | 3 | Cuánto silencio espera antes de volver a escribir |
 | Entender audios | Sí | Pasa los audios a texto con Whisper (si está la clave de OpenAI) |
-| Horas de anticipación | 24 | Mínimo para que el asistente mueva o libere un horario (se cambia desde *Precios y ajustes* del panel) |
-| Días de las horas a favor | 30 | Cuánto duran las horas a favor (ídem) |
+| Horas de anticipación | 48 | Mínimo para que el asistente mueva o libere un horario (se cambia desde *Precios y ajustes* del panel) |
 | Minutos para recordarla | 60 | Cuándo manda ese recordatorio (antes de que se libere) |
 | Cuánto piensa | Normal | *Poco*: más rápido y barato. *Mucho*: más cuidadoso y lento |
 

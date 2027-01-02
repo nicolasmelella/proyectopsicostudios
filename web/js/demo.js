@@ -4,7 +4,7 @@
 // Los datos se guardan en este navegador, así la web y el panel comparten las reservas.
 // Si la copia privada del simulador trae datos del Excel, se guardan aparte de los de prueba
 // (cada versión de los datos del Excel se guarda aparte, así una lectura nueva no queda tapada por pruebas viejas)
-const CLAVE_GUARDADO = globalThis.PSICO_EXCEL ? 'psicostudios-demo-excel-' + (globalThis.PSICO_EXCEL.version || 'v1') : 'psicostudios-demo-v1';
+const CLAVE_GUARDADO = globalThis.PSICO_EXCEL ? 'psicostudios-demo-excel-' + (globalThis.PSICO_EXCEL.version || 'v1') : 'psicostudios-demo-v4';
 import { hoyAR, horaAR, sumarDias, diaSemana } from './comun.js';
 
 export function crearClienteDemo() {
@@ -15,7 +15,7 @@ export function crearClienteDemo() {
 
   const db = {
     config: [
-      ['hora_apertura', '8'], ['hora_cierre', '21'], ['retencion_suelta_minutos', '15'],
+      ['hora_apertura', '8'], ['hora_cierre', '21'], ['retencion_suelta_minutos', '30'],
       ['retencion_fijo_horas', '48'], ['semanas_fijo', '12'], ['dias_reserva_maximo', '60'],
       ['hora_fin_manana', '13'], ['porcentaje_sena', '50'], ['max_pendientes_por_whatsapp', '2'],
       ['max_horas_por_reserva', '6'], ['alias_transferencia', 'psicostudios.demo'], ['cvu_transferencia', '0000000000000000000000'],
@@ -121,6 +121,48 @@ export function crearClienteDemo() {
     motivo: 'Pagó después del vencimiento y el horario ya no está libre' });
   db.pagos.push({ id: nuevoId(), reserva_id: null, fijo_id: f1.id, periodo: hoy.slice(0, 7), monto: 106600, medio: 'efectivo', pagado_en: hoy, anulado: false, creado_en: ahoraISO(-600) });
 
+  // Dos meses de historia y el mes en curso, con gastos: para "Quién pagó" y "Costos y precio" (todo inventado)
+  {
+    const nombres = ['Camila Torres', 'Julián Paz', 'Renata Sosa', 'Bruno Ledesma', 'Inés Quiroga', 'Tomás Arce', 'Valentina Ríos', 'Nicolás Vera'];
+    nombres.forEach((nombre, i) => db.profesionales.push({ id: 5 + i, nombre, whatsapp: `11555500${10 + i}`, profesion: 'Psicólogo/a', origen: 'Web', email: null, notas: null }));
+    const mes0 = hoy.slice(0, 8) + '01', mes1 = sumarDias(mes0, -1).slice(0, 8) + '01', mes2 = sumarDias(mes1, -1).slice(0, 8) + '01';
+    const finMes = sumarDias(sumarDias(mes0, 32).slice(0, 8) + '01', -1);
+    const pagar = (x, monto, fecha) => db.pagos.push({ id: nuevoId(), reserva_id: null, fijo_id: null, periodo: null, medio: 'transferencia', recibio: 'Silvia', anulado: false, pagado_en: fecha, creado_en: `${fecha}T15:00:00Z`, ...x, monto });
+    // fijos que ya vienen de antes: uno al día, uno con una parte paga y uno sin pagar
+    [[5, 2, 1, [14, 15], 1], [6, 5, 2, [18, 19], 0.5], [7, 1, 4, [14, 15, 16], 0], [8, 3, 5, [9, 10], 1]].forEach(([prof, cons, dia, horas, parte]) => {
+      let desde = mes2; while (diaSemana(desde) !== dia) desde = sumarDias(desde, 1);
+      const f = { id: nuevoId(), profesional_id: prof, consultorio_id: cons, dia_semana: dia, horas, precio_semanal: horas.reduce((s, h) => s + precioHora('fijo', h, hoy), 0),
+        estado: 'activo', desde, hasta: null, expira_en: null, origen: 'panel' };
+      if (!fechasFijo(f).every((d) => libre(cons, d, horas))) return;
+      db.fijos.push(f); ocuparFijo(f);
+      for (const m of [mes2, mes1, mes0]) {
+        let n = 0; for (let d = m; d.slice(0, 7) === m.slice(0, 7); d = sumarDias(d, 1)) if (d >= desde && diaSemana(d) === dia) n++;
+        const monto = Math.round(f.precio_semanal * n * (m === mes0 ? parte : 1));
+        if (monto) pagar({ fijo_id: f.id, periodo: m.slice(0, 7) }, monto, m);
+      }
+    });
+    let i = 0;
+    for (let d = mes2; d <= finMes; d = sumarDias(d, 1)) {
+      if (diaSemana(d) === 7) continue;
+      for (let k = 0; k < (d < mes0 ? 4 : d < hoy ? 2 : i % 3 ? 0 : 1); k++, i++) {
+        const ini = [9, 11, 15, 18][(i + k) % 4], horas = Array.from({ length: 1 + (i % 3) }, (_, j) => ini + j), cons = 1 + ((i * 2 + k) % 5);
+        if (!libre(cons, d, horas)) continue;
+        const r = agregarReserva(5 + (i % 8), cons, d, horas, 'confirmada', 0);
+        Object.assign(r, { origen: 'panel', creado_en: `${sumarDias(d, -5)}T15:00:00Z` });
+        if (d < mes0 || i % 4) pagar({ reserva_id: r.id }, r.precio_total, d <= hoy ? sumarDias(d, -1) : hoy);
+      }
+      i++;
+    }
+    // La última semana completa: un turno usado sin pagar y otro pago a medias, para el control semanal
+    const lun = sumarDias(hoy, -(diaSemana(hoy) - 1) - 7), deLaSemana = db.reservas.filter((r) => r.fecha >= lun && r.fecha <= sumarDias(lun, 6));
+    const uno = deLaSemana[0], dos = deLaSemana.find((r) => r.profesional_id !== uno?.profesional_id);
+    if (uno) db.pagos = db.pagos.filter((p) => p.reserva_id !== uno.id);
+    if (dos) db.pagos.filter((p) => p.reserva_id === dos.id).forEach((p) => { p.monto = Math.round(p.monto / 2); });
+    const gasto = (m, concepto, importe) => db.gastos.push({ id: nuevoId(), fecha: sumarDias(m, 9) > hoy ? hoy : sumarDias(m, 9), concepto, importe, pagado_por: i++ % 2 ? 'Silvia' : 'Nico', nota: null, anulado: false });
+    [['Expensas', 290000, 325000], ['Limpieza', 210000, 210000], ['Gastos MKT', 150000, 150000], ['AySA', 76000, 84000], ['Edesur', 58000, 69000], ['ABL', 30000, 31500], ['Cable', 25000, 27000], ['Art. de limpieza y generales', 22000, 24500], ['Metrogas', 15000, 14000]]
+      .forEach(([c, antes, despues]) => { gasto(mes2, c, antes); gasto(mes1, c, despues); });
+  }
+
   // ---- datos reales del Excel: SOLO en la copia privada del simulador (este repositorio no los tiene) ----
   const EXCEL = globalThis.PSICO_EXCEL;
   if (EXCEL) {
@@ -156,6 +198,29 @@ export function crearClienteDemo() {
       b.horas.forEach((h) => db.ocupaciones.set(key(b.cons, b.fecha, h), { bloqueo_id: bl.id }));
     }
     EXCEL.notas.forEach((n) => db.notas_semana.push({ id: nuevoId(), semana: n.semana, texto: n.texto, autor: null, autor_nombre: 'Excel', creado_en: ahoraISO() }));
+  }
+
+  // Lo acordado por WhatsApp (inventado), para "Control de WhatsApp": en el real lo arma un agente leyendo las charlas
+  db.acuerdos_whatsapp = [];
+  if (!EXCEL) {
+    const habil = (n) => { let d = sumarDias(hoy, n); while (diaSemana(d) === 7) d = sumarDias(d, 1); return d; };
+    // primer hueco del día a partir de esa hora; "margen" son las horas que tienen que quedar libres
+    const hueco = (f, desde, margen) => { for (let h = desde; h + margen <= 21; h++) for (const c of [1, 2, 3, 4, 5]) if (libre(c, f, Array.from({ length: margen }, (_, i) => h + i))) return [c, h]; return [1, desde]; };
+    const acordar = (profesional_id, tipo, fecha, horas, consultorio_id, charla, antes) => db.acuerdos_whatsapp.push({ id: nuevoId(), profesional_id, nombre: db.profesionales.find((p) => p.id === profesional_id).nombre,
+      tipo, fecha, horas, consultorio_id, antes: antes || null, charla, visto: false });
+    const dia = (f) => ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][diaSemana(f)];
+    const ajena = db.reservas.find((r) => r.fecha > hoy && r.profesional_id !== 10);
+    acordar(10, 'reserva', ajena.fecha, ajena.horas.slice(0, 1), ajena.consultorio_id, [['cliente', `Hola! ¿Tenés el ${ajena.consultorio_id} libre el ${dia(ajena.fecha)} a las ${ajena.horas[0]}?`], ['equipo', 'Sí, te lo dejo reservado.'], ['cliente', 'Genial, gracias!']]);
+    const fa = habil(3), [ca, ha] = hueco(fa, 14, 2);
+    acordar(5, 'reserva', fa, [ha, ha + 1], ca, [['cliente', `Necesito dos horas el ${dia(fa)}, desde las ${ha}.`], ['equipo', `Dale, te queda el consultorio ${ca} de ${ha} a ${ha + 2}.`], ['cliente', 'Perfecto, confirmado.']]);
+    const fb = habil(4), [cb, hb] = hueco(fb, 16, 2);
+    agregarReserva(11, cb, fb, [hb], 'confirmada', precioHora('suelta', hb, fb));
+    acordar(11, 'reserva', fb, [hb + 1], cb, [['cliente', `¿Puede ser el ${dia(fb)} a las ${hb}?`], ['equipo', 'Sí, lo cargo.'], ['cliente', `Perdón, mejor a las ${hb + 1}.`], ['equipo', 'Listo, sin problema.']]);
+    const fc = habil(6), [cc, hc] = hueco(fc, 12, 1);
+    agregarReserva(12, cc, fc, [hc], 'confirmada', precioHora('suelta', hc, fc));
+    acordar(12, 'cancela', fc, [hc], cc, [['cliente', `Hola, el ${dia(fc)} a las ${hc} no voy a poder ir.`], ['equipo', 'Gracias por avisar, lo doy de baja.']]);
+    db.reservas.filter((r) => r.fecha > hoy && ![5, 10, 11, 12].includes(r.profesional_id) && r.id !== ajena.id).slice(0, 3).forEach((r) => acordar(r.profesional_id, 'reserva', r.fecha, r.horas, r.consultorio_id,
+      [['cliente', `¿Me reservás el ${dia(r.fecha)} a las ${r.horas[0]}?`], ['equipo', 'Listo, ya está.']]));
   }
 
   // ---- datos guardados en este navegador (si hay) ----
@@ -1235,13 +1300,15 @@ export function crearClienteDemo() {
       const existente = db.equipo.find((e) => e.email === mail);
       sesion = { user: { id: existente?.user_id || 'demo-' + local, email: mail } };
       let e = db.equipo.find((x) => x.user_id === sesion.user.id);
-      if (!e) {
-        // En el simulador cualquiera entra; la primera persona que entra es administradora
+      // Un profesional no entra al panel del equipo (es_equipo da falso)
+      const esProfesional = mail === 'laura.gomez@ejemplo.com' || db.profesionales.some((p) => p.email === mail);
+      if (!e && !esProfesional) {
+        // En el simulador cualquier otro mail entra; la primera persona que entra es administradora
         e = { user_id: sesion.user.id, nombre: local[0].toUpperCase() + local.slice(1), email: mail,
           rol: db.equipo.some((x) => x.rol === 'admin') ? 'equipo' : 'admin', activo: true, creado_en: ahoraISO() };
         db.equipo.push(e);
       }
-      e.ultimo_ingreso = ahoraISO();
+      if (e) e.ultimo_ingreso = ahoraISO();
       guardar();
       oyentes.forEach((fn) => fn('SIGNED_IN', sesion));
       return { data: { session: sesion }, error: null };
