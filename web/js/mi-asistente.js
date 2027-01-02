@@ -185,5 +185,7 @@ export function crearCharlaWhatsapp(d) {
   enviar('#wa-form', '#wa-texto', recibir);
   enviar('#wa-form-panel', '#wa-texto-panel', contestar);
   $('#wa-devolver').onclick = () => { pausa = false; atender = ''; sumar('nota', 'El equipo le devolvió el chat al automático'); };
-  return { reiniciar() { chat.length = 0; p = null; pausa = false; atender = ''; fallos = 0; }, pintar };
+  // "Necesito ayuda" desde la página: llega con el mensaje escrito y queda para que lo atienda una persona
+  const ayuda = (texto, motivo) => { decirYo(texto); if (pausa) { atender = `${motivo}.`; pintar(); } else pasarAlEquipo(`${motivo}.`); };
+  return { ayuda, reiniciar() { chat.length = 0; p = null; pausa = false; atender = ''; fallos = 0; }, pintar };
 }

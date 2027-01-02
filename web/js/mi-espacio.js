@@ -249,6 +249,20 @@ async function confirmarReserva(f, hs, c, despues) {
     return;
   }
   if (!(await sigueLibre(null, f, hs, c))) return loTomaron();
+  // Repaso antes de guardar nada: día, hora, consultorio y precio. Recién con el "sí" se guarda y empieza a correr la media hora.
+  const misma = agenda().filter((r) => !r.liberada && r.fecha === f), cruza = misma.find((r) => r.horas.some((h) => hs.includes(h)));
+  abrir(`<h2>¿Confirmás esta reserva?</h2>
+    <div class="repaso"><img src="${foto(c)}" alt=""><div>${pillTipo({})}<strong class="rp-dia">${esc(fechaLarga(f))}${cercaDe(f)}</strong><strong>${esc(rangos(hs))}</strong><span>${esc(nombreC(c))} · ${hs.length} ${hs.length === 1 ? 'hora' : 'horas'}</span></div></div>
+    <div class="resumen"><div class="tot" style="border:0;margin:0;padding:0"><span>Total</span><span>${pesos(P('suelta', hs, f))}</span></div></div>
+    ${cruza ? `<p class="nota alerta"><strong>Ojo: ya tenés una reserva a esa hora,</strong> en el ${esc(nombreC(cruza.cons))}, de ${esc(rangos(cruza.horas))}.</p>` : misma.length ? `<p class="nota alerta">Ese día ya tenés otra reserva: ${esc(misma.map((r) => `${rangos(r.horas)} en el ${nombreC(r.cons)}`).join(' y '))}.</p>` : ''}
+    <p class="suave" style="font-size:.95rem">${faltanHoras(f, hs[0]) < HORAS_CAMBIO ? `Falta menos de ${HORAS_CAMBIO} horas: después de reservarla no la vas a poder cambiar, y el dinero no se devuelve.` : REGLA}</p>
+    <button class="btn btn-azul btn-bloque" id="conf-si">Sí, reservar y pagar</button>
+    <button class="btn btn-borde btn-bloque" id="conf-no" style="margin-top:8px">No, elegir otro horario</button>`);
+  $('#conf-no').onclick = cerrar;
+  $('#conf-si').onclick = async () => { $('#conf-si').disabled = true; if (await sigueLibre(null, f, hs, c)) guardarReserva(f, hs, c, despues); else loTomaron(); };
+}
+const cercaDe = (f) => (f === hoyAR() ? ' <em>(hoy)</em>' : f === sumarDias(hoyAR(), 1) ? ' <em>(mañana)</em>' : '');
+function guardarReserva(f, hs, c, despues) {
   const r = agregar({ fecha: f, horas: hs, cons: c, estado: 'guardada', vence: Date.now() + MINUTOS_PAGO * 60000, despues });
   refrescar(); if (st.tab === 'reservar') buscar();
   pagarReserva(r.id);
@@ -262,7 +276,9 @@ function pagarReserva(id) {
     ${bloquePago(r.precio)}
     <p class="suave" style="font-size:.95rem">${REGLA}</p>
     <button class="btn btn-azul btn-bloque" id="ok">Confirmar reserva</button>
-    ${guardada ? '<p style="text-align:center;margin:12px 0 0"><button type="button" class="lnk" id="g-soltar">No la quiero, dejarla libre</button></p>' : ''}`);
+    ${guardada ? '<p style="text-align:center;margin:12px 0 0"><button type="button" class="lnk" id="g-soltar">No la quiero, dejarla libre</button></p>' : ''}
+    <p style="text-align:center;margin:12px 0 0"><button type="button" class="lnk" id="p-ayuda">Tengo un problema con el pago</button></p>`);
+  $('#p-ayuda').onclick = () => pedirAyuda('Tengo un problema para pagar una reserva', r);
   $('#g-soltar')?.addEventListener('click', () => soltar(id));
   conectarPago(() => {
     vencer();
@@ -341,8 +357,18 @@ async function hacerCambio(r, f, hs, c, listo) {
     if (!(await sigueLibre(r, f, hs, c))) return loTomaron();
     aplicarCambio(r, f, hs, c, dif > 0 ? 'revision' : null); cerrar(); listo();
   };
-  if (dif <= 0) return guardar();
-  abrir(`<h2>Pagá la diferencia</h2><p style="margin:0">${pillTipo({})} <strong>${esc(nombreC(c))}</strong> · ${esc(fechaLarga(f))} · ${esc(rangos(hs))}</p>
+  const antesAhora = `<div class="cambio"><div><small>Antes</small>${esc(fechaLarga(r.fecha))} · ${esc(rangos(r.horas))}<br>${esc(nombreC(r.cons))}</div><div class="nuevo"><small>Ahora</small><strong>${esc(fechaLarga(f))} · ${esc(rangos(hs))}</strong><br>${esc(nombreC(c))}</div></div>`;
+  if (dif <= 0) {
+    const n = cambiosQuedan() - 1;
+    abrir(`<h2>¿Confirmás el cambio?</h2>${antesAhora}
+      <p class="nota ok">${dif < 0 ? 'El horario nuevo cuesta menos: la diferencia no se devuelve.' : r.estado === 'sinpagar' ? `Queda para pagar ${pesos(P(modalidad(r), hs, f))}.` : 'No pagás nada más.'} ${n ? 'Después te queda 1 cambio este mes.' : 'Es tu último cambio de este mes.'}</p>
+      <button class="btn btn-azul btn-bloque" id="conf-si">Sí, mover la hora</button>
+      <button class="btn btn-borde btn-bloque" id="conf-no" style="margin-top:8px">No, dejarla como estaba</button>`);
+    $('#conf-no').onclick = cerrar;
+    $('#conf-si').onclick = () => { $('#conf-si').disabled = true; guardar(); };
+    return;
+  }
+  abrir(`<h2>Pagá la diferencia</h2>${antesAhora}
     <p class="suave" style="margin:4px 0 0">El horario nuevo cuesta más. Hasta que no pagues, tu reserva queda como estaba.</p>${bloquePago(dif)}
     <button class="btn btn-azul btn-bloque" id="ok">Confirmar el cambio</button>`);
   conectarPago(guardar);
@@ -601,6 +627,30 @@ $('#abrir-wa').onclick = () => verWhatsapp(true);
 $('#wa-cerrar').onclick = () => verWhatsapp(false);
 $$('#wa [data-lado-wa]').forEach((b) => (b.onclick = () => ladoWhatsapp(b.dataset.ladoWa)));
 
+
+// ---------------------------------------------------------------- necesito ayuda
+// Primero lo resuelve la página; si no alcanza, WhatsApp con el mensaje ya escrito (quién es y de qué reserva habla).
+// En la demo abre el WhatsApp simulado, para no mandarle datos inventados a la línea real.
+function pedirAyuda(motivo, r) {
+  const x = r || agenda().find((y) => !y.liberada);
+  cerrar(); verWhatsapp(true);
+  whatsapp.ayuda(`Hola, soy ${yo.nombre}. ${motivo}.${x ? ` ${r ? 'Es la reserva' : 'Mi próxima reserva es'} del ${fechaLarga(x.fecha).toLowerCase()}, ${rangos(x.horas)}, ${nombreC(x.cons)}.` : ''}`, motivo);
+}
+function verAyuda() {
+  const ir = (tab) => () => { cerrar(); irA(tab); $('.tabs').scrollIntoView({ behavior: 'smooth' }); };
+  const T = [
+    ['Cambiar o cancelar una hora', `${REGLA} ${esc(textoCambios())}`, 'Ver mis reservas', ir('reservas')],
+    ['Pagué y no me figura', 'Cuando subís la captura, la reserva queda como "Comprobante en revisión" y el horario ya es tuyo. Pasa a "Pagada" cuando el equipo lo revisa.', 'Consultar por WhatsApp', () => pedirAyuda('Pagué y no me figura')],
+    ['Se me venció el tiempo para pagar', `El horario se guarda ${MINUTOS_PAGO} minutos. Si no llegaste, queda libre y lo podés volver a reservar. Si ya habías transferido, escribinos.`, 'Ya transferí', () => pedirAyuda('Transferí pero se me venció el tiempo')],
+    ['Flotante o fijo, ¿cuál me conviene?', 'Flotante: reservás un día y una hora cuando lo necesitás, y pagás cada reserva. Fijo: el mismo día y hora todas las semanas, guardado para vos, a mejor precio y se paga por mes.', 'Ver horario fijo', ir('fijo')],
+    ['Tengo un problema en el consultorio', 'Contanos qué pasa y lo vemos.', 'Avisar por WhatsApp', () => pedirAyuda('Tengo un problema en el consultorio')],
+  ];
+  abrir(`<h2>¿En qué te ayudamos?</h2><div class="ayuda">${T.map(([q, a, b], i) => `<details name="ayuda"><summary>${q}</summary><p>${a}</p><button class="btn btn-borde btn-chico" data-ay="${i}">${b}</button></details>`).join('')}</div>
+    <p class="suave" style="margin:14px 0 8px">¿Es otra cosa?</p><button class="btn btn-wa btn-bloque" id="ay-wa">Escribirnos por WhatsApp</button>`);
+  $$('#hoja [data-ay]').forEach((b) => (b.onclick = T[Number(b.dataset.ay)][3]));
+  $('#ay-wa').onclick = () => pedirAyuda('Necesito ayuda');
+}
+$('#ayuda').onclick = verAyuda;
 
 // ---------------------------------------------------------------- entrada
 const entrar = (quien) => {
