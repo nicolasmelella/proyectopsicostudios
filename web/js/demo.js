@@ -4,7 +4,7 @@
 // Los datos se guardan en este navegador, así la web y el panel comparten las reservas.
 // Si la copia privada del simulador trae datos del Excel, se guardan aparte de los de prueba
 // (cada versión de los datos del Excel se guarda aparte, así una lectura nueva no queda tapada por pruebas viejas)
-const CLAVE_GUARDADO = globalThis.PSICO_EXCEL ? 'psicostudios-demo-excel-' + (globalThis.PSICO_EXCEL.version || 'v1') : 'psicostudios-demo-v4';
+const CLAVE_GUARDADO = globalThis.PSICO_EXCEL ? 'psicostudios-demo-excel-' + (globalThis.PSICO_EXCEL.version || 'v1') : 'psicostudios-demo-v5';
 import { hoyAR, horaAR, sumarDias, diaSemana } from './comun.js';
 
 export function crearClienteDemo() {
@@ -210,7 +210,7 @@ export function crearClienteDemo() {
     EXCEL.notas.forEach((n) => db.notas_semana.push({ id: nuevoId(), semana: n.semana, texto: n.texto, autor: null, autor_nombre: 'Excel', creado_en: ahoraISO() }));
   }
 
-  // Lo acordado por WhatsApp (inventado), para "Control de WhatsApp": en el real lo arma un agente leyendo las charlas
+  // Lo acordado por WhatsApp (inventado), para el "Supervisor de horas": en el real lo arma un agente leyendo las charlas
   db.acuerdos_whatsapp = [];
   if (!EXCEL) {
     const habil = (n) => { let d = sumarDias(hoy, n); while (diaSemana(d) === 7) d = sumarDias(d, 1); return d; };
@@ -229,7 +229,12 @@ export function crearClienteDemo() {
     const fc = habil(6), [cc, hc] = hueco(fc, 12, 1);
     agregarReserva(12, cc, fc, [hc], 'confirmada', precioHora('suelta', hc, fc));
     acordar(12, 'cancela', fc, [hc], cc, [['cliente', `Hola, el ${dia(fc)} a las ${hc} no voy a poder ir.`], ['equipo', 'Gracias por avisar, lo doy de baja.']]);
-    db.reservas.filter((r) => r.fecha > hoy && ![5, 10, 11, 12].includes(r.profesional_id) && r.id !== ajena.id).slice(0, 3).forEach((r) => acordar(r.profesional_id, 'reserva', r.fecha, r.horas, r.consultorio_id,
+    // un fijo pedido por chat que nadie cargó: el primer consultorio libre cuatro semanas seguidas
+    const ff = habil(5), cuatro = [0, 7, 14, 21].map((n) => sumarDias(ff, n));
+    const lugar = [9, 10, 11, 12, 13].flatMap((h) => [1, 2, 3, 4, 5].map((c) => [c, h])).find(([c, h]) => cuatro.every((f) => libre(c, f, [h, h + 1])));
+    const nuevo = db.profesionales.find((p) => ![5, 10, 11, 12].includes(p.id) && !db.fijos.some((f) => f.profesional_id === p.id))?.id;
+    if (lugar && nuevo) acordar(nuevo, 'fijo', ff, [lugar[1], lugar[1] + 1], lugar[0], [['cliente', `Quiero fijo todos los ${dia(ff).replace(/o$/, 'os')} de ${lugar[1]} a ${lugar[1] + 2}.`], ['equipo', `Dale, te queda el consultorio ${lugar[0]}.`], ['cliente', 'Genial, arranco esa semana.']]);
+    db.reservas.filter((r) => r.fecha > hoy && ![5, 10, 11, 12, nuevo].includes(r.profesional_id) && r.id !== ajena.id).slice(0, 3).forEach((r) => acordar(r.profesional_id, 'reserva', r.fecha, r.horas, r.consultorio_id,
       [['cliente', `¿Me reservás el ${dia(r.fecha)} a las ${r.horas[0]}?`], ['equipo', 'Listo, ya está.']]));
   }
 

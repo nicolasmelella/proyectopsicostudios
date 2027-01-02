@@ -7,7 +7,7 @@
 1. **Cobros** (el primero)
 2. Analista del negocio: informe de los lunes
 3. Renovación de fijos: el 20 de cada mes
-4. Control de WhatsApp: cuando haya WhatsApp conectado. A los profesionales los atiende una persona
+4. Supervisor de horas (antes "Control de WhatsApp"): cuando haya WhatsApp conectado. A los profesionales los atiende una persona
 
 ## Agente de cobros
 
@@ -30,12 +30,16 @@
 arrastra de las semanas anteriores. Un fijo entra recién cuando pasó su día límite de pago. Es una cuenta, no usa IA. Está
 en la demo: Pendientes → Controles.
 
-## Control de WhatsApp (fiscalizador)
+## Supervisor de horas (antes "Control de WhatsApp")
+
+Dos objetivos: que las horas pedidas por WhatsApp queden agendadas, y que lo confirmado por chat se vea en el
+calendario. En la demo, lo confirmado sin cargar aparece en la Agenda en verde y ocupa el lugar; los avisos salen
+arriba de la Agenda. Entiende también horarios fijos. En la planilla completa todavía no se marca.
 
 **Objetivo:** que lo acordado por WhatsApp esté bien cargado y que no se pise ninguna hora.
 
-**Una vez por día** lee las charlas de la línea de alquileres, arma lo que se acordó y lo compara con el sistema. Avisa en
-el panel (Pendientes → Controles) cuando una hora prometida:
+**Con cada mensaje que entra** (no una vez por día: sería tarde) lee las charlas de la línea de alquileres, arma lo que se acordó y lo compara con el sistema. Avisa en
+el panel (Agenda y Pendientes → Controles) cuando una hora prometida:
 
 - se pisa con la de otra persona, o se le prometió a dos;
 - no está cargada, o está cargada en otra hora o consultorio;

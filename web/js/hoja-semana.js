@@ -1,6 +1,6 @@
 // Panel → Inicio → "Agenda" → "Esta semana" y "Próxima semana": ocupación, lugares libres y agenda.
 import { FIJO, FLOTANTE, activarCielo, conGlobo, encabezado, num, pct, subirNumeros } from './hoja-comun.js';
-import { libresDe, tramos, turnosDe } from './hoja-hoy.js';
+import { MARCA, avisoSupervisor, libresDe, tramos, turnosDe } from './hoja-hoy.js';
 
 // Mañana y tarde de cada día que queda, de la más vacía a la más llena
 export function franjasVacias(dias, corte) {
@@ -10,16 +10,20 @@ export function franjasVacias(dias, corte) {
   })).filter((x) => x.libres).sort((a, b) => b.parte - a.parte || a.d.localeCompare(b.d));
 }
 
-export function crearSemana({ $, $$, esc, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, verDeuda, verDia, ofrecer, agendar, abrirDetalle }) {
+export function crearSemana({ $, $$, esc, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, verDeuda, verDia, ofrecer, agendar, abrirDetalle, supervisor }) {
   // Devuelve false si mientras cargaba se eligió otra vista
   return async function pintarSemana(cont, { proxima, selector, sigue, nuevo, pesos }) {
     const hoy = hoyAR(), ahora = horaAR(), ab = Number(st.cfg.hora_apertura || 8), ci = Number(st.cfg.hora_cierre || 21);
     const lun = sumarDias(hoy, 1 - diaSemana(hoy) + (proxima ? 7 : 0)), sab = sumarDias(lun, 5), ra = { ini: sumarDias(lun, -7), fin: sumarDias(sab, -7) }, r = { ini: lun, fin: sab };
-    const [S, C, A] = await Promise.all([llamar('tablero', { p_desde: r.ini, p_hasta: r.fin }), llamar('tablero', { p_desde: ra.ini, p_hasta: ra.fin }), llamar('agenda', { p_desde: r.ini, p_hasta: r.fin })]);
+    const [S, C, A0, W] = await Promise.all([llamar('tablero', { p_desde: r.ini, p_hasta: r.fin }), llamar('tablero', { p_desde: ra.ini, p_hasta: ra.fin }), llamar('agenda', { p_desde: r.ini, p_hasta: r.fin }), supervisor?.calendario()]);
+    const wa = (W?.filas || []).filter((f) => f.fecha >= r.ini && f.fecha <= r.fin), A = A0.concat(wa);   // lo confirmado por chat y sin cargar también ocupa lugar
     if (!sigue()) return false;
     const cons = st.consultorios.filter((c) => c.activo), horas = Array.from({ length: ci - ab }, (_, i) => ab + i), dias = Array.from({ length: 6 }, (_, i) => sumarDias(lun, i));
     const hd = new Map(S.por_fecha.map((x) => [x.fecha, x.horas])), cap = capacidad(r, S), oc = S.horas / (cap || 1), ocC = C.horas / (capacidad(ra, C) || 1), contra = proxima ? 'Esta semana' : 'La semana pasada';
     const turnos = turnosDe(A, '', 0), sin = turnos.filter((t) => !t.pagado), fijos = turnos.filter((t) => t.tipo === 'fijo').length;
+    // de cada promesa, un solo renglón con sus horas
+    const prom = [...wa.reduce((g, f) => { const k = [f.fecha, f.consultorio_id, f.acuerdos].join('|'); g.has(k) ? g.get(k).horas.push(f.hora) : g.set(k, { ...f, horas: [f.hora] }); return g; }, new Map()).values()];
+    const marca = (t) => { const m = W && t.horas.map((h) => W.marcas.get(`${t.fecha}|${t.consultorio_id}|${h}`)).find(Boolean); return m ? `<small class="wa-${m.clase}">${MARCA[m.clase]}</small>` : ''; };
     const paso = (d, h) => d < hoy || (d === hoy && h <= ahora);
     const todo = new Map(dias.map((d) => [d, libresDe(A, d, cons, ab, ci)]));
     const quedan = dias.filter((d) => d >= hoy).map((d) => ({ d, horas: todo.get(d).filter((x) => !paso(d, x.h)) })), libres = quedan.reduce((s, x) => s + x.horas.reduce((t, y) => t + y.libres.length, 0), 0);
@@ -31,11 +35,11 @@ export function crearSemana({ $, $$, esc, rangos, fechaCorta, fechaLarga, DIAS, 
     cont.innerHTML = `
       ${encabezado({ hora: ahora, arriba: `Del ${fechaCorta(lun)} al ${fechaCorta(sab)}`, titulo: proxima ? 'La próxima semana' : 'Esta semana',
         frase: turnos.length ? `${turnos.length} ${turnos.length === 1 ? 'turno' : 'turnos'}${sin.length ? `, ${sin.length} sin pagar` : ', todo pagado'}.` : 'Todavía no hay turnos.', botones: selector })}
-      <div class="tb-grid">
+      <div class="tb-grid">${avisoSupervisor(W?.mal || [], esc)}
         <article class="tb-card hy-todo"><h3>Las reservas de la semana</h3><p>Tocá un turno para verlo, cobrarlo o cambiarlo.</p><div class="se-agenda">${dias.map((d) => {
           const l = turnos.map((t, i) => ({ t, i })).filter((x) => x.t.fecha === d);
-          return `<div class="${d === hoy ? 'hoy' : ''}"><button class="tit" data-d="${d}">${DIAS_CORTOS[diaSemana(d)]} ${fechaCorta(d)}</button>${l.slice(0, 10).map(({ t, i }) => `<button class="t-${t.tipo}" data-t="${i}"><b>${esc(rangos(t.horas))}</b>${esc(t.nombre || 'Sin nombre')}<small>${esc(nom(t.consultorio_id))}${t.pagado ? '' : ' · <em>falta pagar</em>'}</small></button>`).join('') || '<span class="nada">Sin turnos</span>'}${l.length > 10 ? `<button class="tb-link" data-d="${d}">y ${l.length - 10} más</button>` : ''}${d >= hoy ? `<button class="mas" data-n="${d}">+ Agendar</button>` : ''}</div>`; }).join('')}</div>
-          <div class="tb-ley"><span><i style="background:${FIJO}"></i>Fijo</span><span><i style="background:${FLOTANTE}"></i>Flotante</span></div></article>
+          return `<div class="${d === hoy ? 'hoy' : ''}"><button class="tit" data-d="${d}">${DIAS_CORTOS[diaSemana(d)]} ${fechaCorta(d)}</button>${l.slice(0, 10).map(({ t, i }) => `<button class="t-${t.tipo}" data-t="${i}"><b>${esc(rangos(t.horas))}</b>${esc(t.nombre || 'Sin nombre')}<small>${esc(nom(t.consultorio_id))}${t.pagado ? '' : ' · <em>falta pagar</em>'}</small>${marca(t)}</button>`).join('') || (prom.some((p) => p.fecha === d) ? '' : '<span class="nada">Sin turnos</span>')}${prom.filter((p) => p.fecha === d).map((p) => `<button class="t-wa" data-acuerdo="${p.acuerdos}"><b>${esc(rangos(p.horas))}</b>${esc(p.nombre)}<small>${esc(nom(p.consultorio_id))} · ${p.choca ? '⚠ se pisa' : 'sin cargar'}</small></button>`).join('')}${l.length > 10 ? `<button class="tb-link" data-d="${d}">y ${l.length - 10} más</button>` : ''}${d >= hoy ? `<button class="mas" data-n="${d}">+ Agendar</button>` : ''}</div>`; }).join('')}</div>
+          <div class="tb-ley"><span><i style="background:${FIJO}"></i>Fijo</span><span><i style="background:${FLOTANTE}"></i>Flotante</span>${W ? '<span><i class="h-wa"></i>Confirmado por WhatsApp, sin cargar</span>' : ''}</div></article>
         <article class="tb-card tb-ancha"><h3>Dónde hay lugar</h3><p>Más oscuro, más lleno. El número es cuántos consultorios quedan libres. Tocá uno para agendar.</p>
           <div class="hy-mapa se-mapa" style="--c:${horas.length}"><span></span>${horas.map((h) => `<small>${h}</small>`).join('')}${dias.map((d) => `<b>${DIAS_CORTOS[diaSemana(d)]} ${Number(d.slice(8))}</b>${todo.get(d).map((x) => {
             const o = cons.length - x.libres.length, v = o / (cons.length || 1), ya = paso(d, x.h);
