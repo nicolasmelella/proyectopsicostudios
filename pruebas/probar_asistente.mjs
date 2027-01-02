@@ -409,6 +409,8 @@ delete env.OPENAI_API_KEY;
 // 14. Quien ya alquila mueve su turno (y alguien no reconocido no puede)
 // =====================================================================
 const resId = Number(pg(`select id from public.reservas where pedido_id = ${pedidoId}`));
+pg(`insert into public.pagos (reserva_id, monto, medio) values (${resId}, 17000, 'transferencia')`);
+pg(`update public.reservas set estado = 'confirmada', expira_en = null where id = ${resId}`);
 pg(`update public.asistente_chats set pausa_hasta = null, atender = false where whatsapp = '${CEL}'`);
 guion = [
   herramienta('mis_reservas', {}),
@@ -419,14 +421,28 @@ guion = [
   },
   (q) => {
     const r = JSON.parse(q.messages.at(-1).content[0].content);
-    assert.equal(r.movida, true); assert.equal(r.a_pagar, '$1.000'); assert.equal(r.horario, '17 a 19 hs');
-    return texto('¡Listo! Te pasé al mismo día de 17 a 19 hs. Como la tarde sale un poco más, quedan $1.000 de diferencia.');
+    assert.equal(r.hecho, false); assert.equal(r.diferencia_a_pagar, '$1.000'); assert.equal(r.horario, '17 a 19 hs'); assert.ok(r.transferencia.alias);
+    return texto('Te guardo de 17 a 19 hs. Cuesta $1.000 más: transferilos y mandame la captura.');
   },
 ];
 await deWhatsApp(CEL, { type: 'text', text: { body: 'Sí, pasame de 17 a 19 porfa' } });
+assert.notEqual(pg(`select array_to_string(horas, ',') from public.reservas where id = ${resId}`), '17,18');
+ok('mover a un horario más caro: guarda el lugar, pide la diferencia y todavía no mueve nada');
+guion = [
+  (q) => {
+    const n = Number([...JSON.stringify(q.messages).matchAll(/archivo del mensaje #(\d+)/g)].at(-1)[1]);
+    return herramienta('confirmar_cambio_pagado', { mensaje_id: n });
+  },
+  (q) => {
+    const r = JSON.parse(q.messages.at(-1).content[0].content);
+    assert.equal(r.hecho, true); assert.equal(r.cambios_que_quedan, 1);
+    return texto('¡Listo! Te esperamos de 17 a 19 hs. El equipo revisa tu comprobante.');
+  },
+];
+await deWhatsApp(CEL, { type: 'image', image: { id: 'media-1', mime_type: 'image/jpeg' } });
 assert.equal(pg(`select array_to_string(horas, ',') || '|' || precio_total from public.reservas where id = ${resId}`), '17,18|18000');
-assert.match(enviados.at(-1).texto, /\$1\.000 de diferencia/);
-ok('quien ya alquila mueve su turno por WhatsApp: se mueve en la agenda y queda la diferencia como saldo');
+ok('con la captura se hace el cambio');
+assert.match(pg(`select motivo_atender from public.asistente_chats where whatsapp = '${CEL}'`), /comprobante de \$1000/); ok('y el equipo lo ve para revisar');
 assert.equal(pg(`select count(*) from public.asistente_cambios where reserva_id = ${resId}`), '1'); ok('el cambio queda registrado para el equipo');
 
 guion = [

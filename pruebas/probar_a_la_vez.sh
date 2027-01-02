@@ -28,3 +28,32 @@ duenos=$("${Q[@]}" -c "select count(distinct coalesce('r' || reserva_id, 'f' || 
 sobras=$("${Q[@]}" -c "select (select count(*) from public.reservas r join public.profesionales p on p.id = r.profesional_id where p.nombre like 'Persona %') + (select count(*) from public.fijos f join public.profesionales p on p.id = f.profesional_id where p.nombre like 'Persona %')")
 echo "20 a la vez: entró $entraron, ocupado para $rechazados, dueños del horario $duenos, reservas creadas $sobras"
 [ "$entraron $rechazados $duenos $sobras" = "1 19 1 1" ] || { echo "ERROR: se pisaron"; exit 1; }
+
+# 12 personas distintas quieren mover su hora al mismo consultorio, día y hora: la consigue una sola
+psql -q -d psicostudios_prueba -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
+create table public.prueba_mover (n int, chat bigint, reserva bigint, destino date);
+do $$
+declare p bigint; c bigint; r bigint; d date := date_trunc('week', public.hoy_ar() + 28)::date;
+begin
+  delete from public.ocupaciones where fecha between d and d + 4;
+  for i in 1..12 loop
+    insert into public.profesionales (nombre, whatsapp, profesion) values ('Mueve ' || i, '11777000' || lpad(i::text, 2, '0'), 'Psicología') returning id into p;
+    c := (public.asistente_entrada('54911777000' || lpad(i::text, 2, '0'), 'M', 'hola', 'texto', null, 'wamid.vez' || i)::jsonb->>'chat_id')::bigint;
+    -- la mitad paga diferencia (de mañana a tarde) y la otra mitad no
+    insert into public.reservas (profesional_id, consultorio_id, fecha, horas, precio_total, estado, origen)
+    values (p, 1, d, array[case when i % 2 = 0 then 9 else 15 end]::smallint[], case when i % 2 = 0 then 8500 else 9000 end, 'confirmada', 'panel') returning id into r;
+    insert into public.pagos (reserva_id, monto, medio) values (r, 9000, 'transferencia');
+    insert into public.prueba_mover values (i, c, r, d + 2);
+  end loop;
+end $$;
+SQL
+T2=$(mktemp -d)
+for i in $(seq 12); do
+  psql -q -At -d psicostudios_prueba -c "select public.asistente_pedir_cambio(chat, 'reserva', reserva, destino, array[18]::smallint[], null, 1::smallint) from public.prueba_mover where n = $i" > "$T2/$i" 2>&1 &
+done
+wait
+SI=$(grep -l '"hecho"' "$T2"/* | wc -l); NO=$(grep -l 'SIN_LUGAR' "$T2"/* | wc -l)
+psql -q -d psicostudios_prueba -c 'drop table public.prueba_mover' >/dev/null
+echo "12 mueven su hora al mismo lugar a la vez: lo consigue $SI, sin lugar $NO"
+if [ "$SI" != 1 ] || [ "$NO" != 11 ]; then cat "$T2"/*; rm -rf "$T2"; exit 1; fi
+rm -rf "$T2"
