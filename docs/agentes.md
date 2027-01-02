@@ -13,6 +13,8 @@
 
 **Objetivo:** tener un buen seguimiento de las reservas: quién pagó y quién no.
 
+**Decidido por Nicolas:** el resumen se lee en el **panel** y sigue solo eso, quién pagó y quién no.
+
 **Cada mañana** (horario a definir) cruza las reservas con los pagos registrados y arma:
 
 - quién pagó;
@@ -50,8 +52,7 @@ devuelve el WhatsApp, así que el agente necesita una versión propia, de solo l
 
 ## Falta definir
 
-- Qué más tiene que seguir, además de quién pagó y quién no.
-- A qué hora sale y dónde se lee (panel, mail o WhatsApp).
+- Cobros: a qué hora se actualiza.
 - Quién aprueba los mensajes.
 - Cuándo insistir y con qué tono.
 - Fijos: cómo se anota la respuesta (mientras no haya WhatsApp conectado, la carga el equipo) y hasta qué día se espera.
