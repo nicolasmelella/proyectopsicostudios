@@ -148,15 +148,25 @@ function pintarCabecera() {
     hechas.forEach((r) => agregar({ ...r, id: ++st.ultimoId })); st.fijo ||= fijo; st.avisos.push(...avisos.map((a) => ({ ...a, id: ++st.ultimoId })));
     toast('Listo: ya ve sus reservas anteriores.'); refrescar(); buscar();
   });
-  const p = agenda().find((r) => !r.liberada);
+  const prox = agenda().filter((r) => !r.liberada), p = prox[0];
+  const no = p && noSePuedeMover(p), otra = no && prox.some((r) => !noSePuedeMover(r));
+  // Todo lo que se puede hacer con la próxima, sin tener que entrar a otra pantalla
+  const acciones = p ? [
+    ['guardada', 'sinpagar'].includes(p.estado) && !p.tipo ? '<button class="btn btn-azul btn-chico" id="px-pagar">Pagar</button>' : '',
+    !no ? '<button class="btn btn-azul btn-chico" id="px-mover">Mover hora</button>' : otra ? '<button class="btn btn-azul btn-chico" data-ir="asistente">Mover otra hora</button>' : '',
+    p.tipo === 'fijo' ? '<button class="btn btn-borde btn-chico" id="px-liberar">Liberar hora</button>' : '',
+    '<button class="btn btn-borde btn-chico" data-ir="reservas">Ver mis reservas</button>'].join('') : '';
   $('#proxima').innerHTML = p ? `<div class="tarjeta proxima tipo-${p.tipo || 'flotante'}"><img src="${foto(p.cons)}" alt="">
       <div class="txt">${pillTipo(p)} <small class="suave">Tu próxima reserva</small><div style="font:700 1.05rem var(--f-tit)">${esc(fechaLarga(p.fecha))} · ${esc(rangos(p.horas))}</div>
         <div class="suave">${esc(nombreC(p.cons))} · ${p.tipo && p.estado === 'pendiente' ? '<span class="pill alerta">Falta pagar el mes</span>' : pillEstado(p)}</div></div>
-      <button class="btn btn-borde btn-chico" data-ir="reservas">Ver mis reservas</button></div>`
+      <div class="px-acc">${acciones}</div>${no && p.estado !== 'guardada' ? `<p class="suave px-no">${esc(no)}</p>` : ''}</div>`
     : `<p class="suave" style="margin:4px 0 14px">${yo.nueva ? 'Tu cuenta ya está lista. ' : ''}Podés alquilar de dos maneras:</p><div class="modos">
       <div class="tarjeta tipo-flotante"><span class="tipo flotante">Flotante</span><p>Reservás un día y una hora cuando lo necesitás. Se paga cada reserva.</p><button class="btn btn-rosa btn-chico" data-ir="reservar">Reservar una hora</button></div>
       <div class="tarjeta tipo-fijo"><span class="tipo fijo">Fijo</span><p>El mismo día y hora todas las semanas, guardado para vos. Se paga por mes.</p><button class="btn btn-azul btn-chico" data-ir="fijo">Elegir mi horario fijo</button></div></div>`;
   $$('#proxima [data-ir]').forEach((b) => (b.onclick = () => { irA(b.dataset.ir); $('.tabs').scrollIntoView({ behavior: 'smooth' }); }));
+  $('#px-pagar')?.addEventListener('click', () => pagarReserva(p.id));
+  $('#px-mover')?.addEventListener('click', () => elegirReemplazo(p));
+  $('#px-liberar')?.addEventListener('click', () => liberarHora(p.fecha));
   $('#n-avisos').textContent = st.avisos.length; $('#n-avisos').classList.toggle('oculto', !st.avisos.length);
   pintarLibre();
 }

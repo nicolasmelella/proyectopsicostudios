@@ -74,7 +74,8 @@
     .hola h1 { font-size: 1.7rem; }
     .proxima { display: flex; gap: 16px; align-items: center; margin-top: 14px; }
     .proxima img { width: 120px; height: 84px; object-fit: cover; border-radius: 12px; }
-    .proxima .txt { flex: 1; min-width: 0; }
+    .proxima { flex-wrap: wrap; } .proxima .txt { flex: 1; min-width: 0; }
+    .px-acc { display: flex; gap: 8px; flex-wrap: wrap; } .px-no { flex-basis: 100%; margin: 0; font-size: .9rem; }
     .aviso-libre { background: #fff; border: 2px solid var(--verde); border-radius: 18px; padding: 14px 18px; margin-top: 14px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
     .aviso-libre p { margin: 0; flex: 1; min-width: 220px; }
 
@@ -152,7 +153,8 @@
       .grilla, .modos { grid-template-columns: 1fr; }
       .proxima { flex-wrap: wrap; }
       .proxima img { width: 84px; height: 64px; }
-      .proxima .btn { width: 100%; }
+      .px-acc { width: 100%; } .px-acc .btn { flex: 1 1 40%; }
+      .tabs button:last-child { grid-column: 1 / -1; }
       .hola h1 { font-size: 1.4rem; }
       .tabs { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; }
       .numeros { gap: 6px; } .numeros > div { padding: 8px; } .numeros b { font-size: .95rem; }
