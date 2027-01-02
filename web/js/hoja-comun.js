@@ -1,4 +1,4 @@
-// Lo que comparten las dos hojas de Inicio, "Hoy" y "El mes": el saludo con la ciudad, el detalle al tocar y la entrada.
+// Lo que comparten las dos hojas de Inicio, "Día a día" y "El negocio": el saludo con la ciudad, el detalle al tocar y la entrada.
 import { ciudad, momentoDe } from './tablero-dibujos.js';
 
 export const FIJO = '#1f4fb8', FLOTANTE = '#d8578f';   // par validado para daltonismo; el azul es fijo y el rosa flotante, como en Mi espacio

@@ -1,7 +1,8 @@
-// Panel → Inicio → "Hoy": qué hay que hacer. La otra hoja, "El mes", está en tablero.js.
+// Panel → Inicio → "Día a día": qué hay que hacer hoy. La semana está en hoja-semana.js y la otra hoja, "El negocio", en tablero.js.
 // Por ahora solo se ve en la demo.
 import { saludoDe } from './tablero-dibujos.js';
 import { activarCielo, alCambiarAncho, conGlobo, encabezado, num, quieto, subirNumeros } from './hoja-comun.js';
+import { crearSemana } from './hoja-semana.js';
 
 // Junta las horas seguidas del mismo turno y deja los que todavía no terminaron
 export function turnosDe(filas, hoy, hora) {
@@ -29,19 +30,29 @@ export function tramos(horas) {
 
 const ESTADO = { confirmada: ['Confirmada', 'pill-ok'], activo: ['Activo', 'pill-ok'], pendiente: ['Falta pagar', 'pill-alerta'], solicitud: ['Para confirmar', 'pill-alerta'], vencida: ['No pagó', 'pill-alerta'], vencido: ['No pagó', 'pill-alerta'], cancelada: ['Cancelada', 'pill-info'], cancelado: ['Cancelado', 'pill-info'], rechazado: ['Rechazado', 'pill-info'], baja: ['De baja', 'pill-info'] };
 
-export function crearHoy({ $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, sb, irA, verDia, cobrar, ofrecer, errorEn }) {
-  let hora = null, filasHoy = [], visto = false, diaHueco = null;
+export function crearHoy(todo) {
+  const { $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, sb, irA, verDia, cobrar, ofrecer, errorEn } = todo;
+  const pintarSemana = crearSemana(todo);
+  let hora = null, filasHoy = [], visto = null, diaHueco = null, vista = 'hoy';
+  const selector = () => `<div class="tb-vistas hy-vistas" role="group" aria-label="Qué querés ver">${[['hoy', 'Hoy'], ['esta', 'Esta semana'], ['proxima', 'Próxima semana']].map(([k, t]) => `<button data-vs="${k}" aria-pressed="${vista === k}">${t}</button>`).join('')}</div>`;
+  const activarSelector = () => $$('#hoja-hoy [data-vs]').forEach((b) => (b.onclick = () => { if (vista !== b.dataset.vs) { vista = b.dataset.vs; pintar(); } }));
 
   async function pintar() {
     const hoy = hoyAR(), ahora = horaAR(), cont = $('#hoja-hoy'), ab = Number(st.cfg.hora_apertura || 8), ci = Number(st.cfg.hora_cierre || 21);
     if (!visto) cont.innerHTML = '<div class="cargando">Cargando…</div>'; else cont.classList.add('tb-espera');
+    const pedida = vista, nuevo = visto !== vista, listo = () => { visto = pedida; cont.classList.remove('tb-espera'); cont.classList.toggle('tb-entra', nuevo && !quieto()); };
+    if (vista !== 'hoy') {
+      try { if (await pintarSemana(cont, { proxima: vista === 'proxima', selector: selector(), sigue: () => vista === pedida, nuevo, pesos })) { listo(); activarSelector(); } }
+      catch (err) { cont.classList.remove('tb-espera'); errorEn(null, err); }
+      return;
+    }
     let S, P, A, K, V, X;
     try {
       [S, P, A, K, V, X] = await Promise.all([llamar('tablero', { p_desde: hoy, p_hasta: hoy }), llamar('pendientes_cobro', {}), llamar('agenda', { p_desde: hoy, p_hasta: sumarDias(hoy, 7) }),
         sb.from('comprobantes').select('id').eq('estado', 'pendiente').then((x) => x.data || []), llamar('vista_ejecutiva', { p_desde: hoy, p_hasta: hoy }), llamar('profesionales_accion', {})]);
     } catch (err) { cont.classList.remove('tb-espera'); return errorEn(null, err); }
-    const nuevo = !visto; visto = true;
-    cont.classList.remove('tb-espera'); cont.classList.toggle('tb-entra', nuevo && !quieto());
+    if (vista !== pedida) return;   // mientras cargaba eligió la semana
+    listo();
     const cons = st.consultorios.filter((c) => c.activo), corto = (c) => c.nombre.replace(/^Consultorio\s*/i, 'C'), cerrado = diaSemana(hoy) === 7;
     const deHoy = turnosDe(A.filter((f) => f.fecha === hoy), hoy, 0), sin = deHoy.filter((t) => !t.pagado), pagos = deHoy.length - sin.length;
     const frase = cerrado ? 'Hoy es domingo: cerrado.' : !deHoy.length ? 'Hoy no hay turnos.' : `Hoy hay ${deHoy.length} ${deHoy.length === 1 ? 'turno' : 'turnos'}${sin.length ? `, ${sin.length} sin pagar` : ', todo pagado'}.`;
@@ -56,7 +67,7 @@ export function crearHoy({ $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DI
     const nec = [...P.items].sort((a, b) => (a.tipo === 'fijo') - (b.tipo === 'fijo') || b.falta - a.falta).slice(0, K.length ? 2 : 3);
 
     cont.innerHTML = `
-      ${encabezado({ hora: ahora, arriba: esc(fechaLarga(hoy)), titulo: `${saludoDe(ahora)}${st.yo?.nombre ? `, <br>${esc(st.yo.nombre)}` : ''}`, frase })}
+      ${encabezado({ hora: ahora, arriba: esc(fechaLarga(hoy)), titulo: `${saludoDe(ahora)}${st.yo?.nombre ? `, <br>${esc(st.yo.nombre)}` : ''}`, frase, botones: selector() })}
       <div class="tb-grid">
         <article class="tb-card tb-principal hy-principal"><h3>Entró hoy</h3><div class="tb-hero" data-sube="${S.cobrado}" data-pesos>${pesos(S.cobrado)}</div>
           <p>${S.cobros_por_persona.length ? S.cobros_por_persona.map((x) => `${esc(x.recibio || 'Sin asignar')} <strong>${pesos(x.monto)}</strong>`).join(' · ') : 'Todavía no se cargó ningún pago.'}</p>
@@ -79,6 +90,7 @@ export function crearHoy({ $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DI
         <article class="tb-card hy-todo"><h3>Lo último que entró</h3><p>Reservas y fijos nuevos</p><div class="hy-ultimas">${V.ultimas.length ? V.ultimas.slice(0, 6).map((u) => `<div class="tb-persona"><p><strong>${esc(u.nombre || 'Sin nombre')}</strong>${u.tipo === 'fijo' ? `Fijo · ${DIAS[u.dia]}` : esc(fechaLarga(u.fecha))} · ${esc(rangos(u.horas))}</p><span class="pill ${ESTADO[u.estado]?.[1] || 'pill-info'}">${esc(ESTADO[u.estado]?.[0] || u.estado)}</span></div>`).join('') : '<p class="tb-vacio">Todavía no entró ninguna.</p>'}</div></article>
       </div>`;
     activarCielo(cont);
+    activarSelector();
     $('#hy-cobrar').onclick = $('#hy-todos').onclick = () => irA('quien-pago');
     $('#hy-comp').onclick = () => irA('pendientes');
     conGlobo('#hoja-hoy .hy-tira > div', (el) => { const n = ocupadosA(Number(el.dataset.h)); return [[n ? `${n} de ${cons.length}` : 'Todo libre', `a las ${el.dataset.h}:00`]]; });

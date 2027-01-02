@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { acumular, limpio, paraLaMeta, proyeccion, techo } from '../web/js/tablero.js';
 import { libresDe, tramos, turnosDe } from '../web/js/hoja-hoy.js';
+import { franjasVacias } from '../web/js/hoja-semana.js';
 import { columnas, diaVacio, horasPorPunto } from '../web/js/tablero-horas.js';
 import { momentoDe, monedasDe, saludoDe } from '../web/js/tablero-dibujos.js';
 
@@ -38,4 +39,6 @@ assert.deepEqual(libresDe([], 'a', [{ id: 1 }], 22, 21), []);
 assert.deepEqual(limpio(1000, 400), { queda: 600, mitad: 300, parte: 0.4 }); assert.deepEqual(limpio(100, 400), { queda: -300, mitad: -150, parte: 1 });
 const py = { valor: 1000, horas: 10, horasHastaHoy: 8, habilesPasados: 8, habiles: 26 };
 assert.equal(proyeccion({ ...py, dia: 7 }), null); assert.equal(proyeccion({ ...py, dia: 10 }), 2600); assert.equal(proyeccion({ ...py, dia: 10, horasHastaHoy: 1 }), 1000);
+const fv = franjasVacias([{ d: '2027-01-04', horas: [{ h: 9, libres: [1] }, { h: 15, libres: [1, 2] }] }, { d: '2027-01-05', horas: [{ h: 9, libres: [] }, { h: 15, libres: [1] }] }], 14);
+assert.deepEqual(fv.map((x) => [x.d.slice(8), x.nombre, x.libres]), [['04', 'a la tarde', 2], ['04', 'a la mañana', 1], ['05', 'a la tarde', 1]]);   // lo que está lleno no se ofrece
 console.log('Listo: tablero');

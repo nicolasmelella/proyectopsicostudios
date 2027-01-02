@@ -300,7 +300,7 @@ $('#btn-letra').onclick = () => {
 
 // ================================================================ pestañas
 // 6 secciones; algunas tienen solapas (cada solapa es una vista de las de siempre)
-const GRUPOS = { inicio: esDemo() ? ['hoy', 'tablero', 'numeros'] : ['inicio', 'numeros'],   // en la demo, dos hojas: "Hoy" y "El mes"; los números quedan como detalle
+const GRUPOS = { inicio: esDemo() ? ['hoy', 'tablero', 'numeros'] : ['inicio', 'numeros'],   // en la demo, dos hojas: "Día a día" y "El negocio"; los números quedan como detalle
                  pendientes: esDemo() ? ['pendientes', 'controles'] : ['pendientes'],   // los controles, solo en la demo
                  agenda: ['semana', 'agenda'], cobros: esDemo() ? ['quien-pago', 'caja', 'fijos', 'costos'] : ['caja', 'fijos'],   // ídem
                  profesionales: ['profesionales'], ajustes: ['ajustes', 'asistente', 'equipo'] };
@@ -2411,7 +2411,7 @@ setInterval(() => { if (!$('#app').classList.contains('oculto') && $('#modal').c
 asistente = crearAsistente({ sb, st, llamar, toast, errorEn, errorDeFuncion, preguntar });
 inicio = crearInicio({ sb, $, $$, irA, errorEn });
 if (!esDemo()) { $('.subtabs[data-de="pendientes"]').remove(); $$('[data-tab="quien-pago"], [data-tab="costos"], [data-tab="tablero"], [data-tab="hoy"]').forEach((b) => b.remove()); }
-else { $$('[data-tab="inicio"], .subtabs [data-tab="numeros"]').forEach((b) => b.remove()); const v = $('[data-vista="numeros"]'); v.classList.add('hoja'); v.insertAdjacentHTML('afterbegin', '<button class="btn btn-borde btn-chico" id="nu-volver">◀ Volver a El mes</button>'); $('#nu-volver').onclick = () => irA('tablero'); }
+else { $$('[data-tab="inicio"], .subtabs [data-tab="numeros"]').forEach((b) => b.remove()); const v = $('[data-vista="numeros"]'); v.classList.add('hoja'); v.insertAdjacentHTML('afterbegin', '<button class="btn btn-borde btn-chico" id="nu-volver">◀ Volver a El negocio</button>'); $('#nu-volver').onclick = () => irA('tablero'); }
 controlWa = crearControlWhatsapp({ $, $$, esc, rangos, fechaLarga, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, irA,
   abrirReserva: modalNuevaReserva, verDia: (f) => { st.fecha = f; irA('agenda'); } });
 controlSemana = crearControlSemanal({ $, $$, esc, pesos, rangos, fechaLarga, fechaCorta, DIAS, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, leerTodo,

@@ -1,4 +1,4 @@
-// Panel → Inicio → "El mes": cómo va el negocio. La otra hoja, "Hoy", está en hoja-hoy.js. Usa las mismas cuentas que "Números" (función tablero de la base).
+// Panel → Inicio → "El negocio": facturación, gastos y comparación entre meses. La otra hoja, "Día a día", está en hoja-hoy.js. Usa las mismas cuentas que "Números" (función tablero de la base).
 // Por ahora solo se ve en la demo.
 import { barrasMes, columnas, diaVacio } from './tablero-horas.js';
 import { frasco, monedasDe } from './tablero-dibujos.js';
@@ -84,7 +84,7 @@ export function crearTablero({ $, $$, esc, pesos, rangos, fechaCorta, fechaLarga
     const fila = (n, v, m, t, i) => `<div class="tb-fila"><span>${esc(n)}</span><div><i style="--a:${(v / m) * 100}%;--n:${i}"></i></div><strong>${t}</strong></div>`;
 
     cont.innerHTML = `
-      ${encabezado({ hora: horaAR(), arriba: 'Cómo va el negocio', titulo: `${mayus(nombre(mes))} ${mes.slice(0, 4)}`,
+      ${encabezado({ hora: horaAR(), arriba: 'Facturación y comparación', titulo: `${mayus(nombre(mes))} ${mes.slice(0, 4)}`,
         frase: cierra ? `A este ritmo cierra en <strong>${pesos(cierra)}</strong>.` : enCurso ? 'Cuenta lo que ya pasó y lo que ya está reservado.' : futuro ? 'Todavía no empezó: muestra lo ya reservado.' : 'Mes cerrado.',
         botones: `<div class="tb-nav"><button class="btn btn-borde btn-chico" id="tb-ant" aria-label="Mes anterior">◀</button><button class="btn btn-borde btn-chico" id="tb-hoy" ${enCurso ? 'disabled' : ''}>Este mes</button><button class="btn btn-borde btn-chico" id="tb-sig" aria-label="Mes siguiente">▶</button><button class="btn btn-borde btn-chico" id="tb-bajar">Bajar informe</button></div>` })}
       <div class="tb-grid">
@@ -105,10 +105,7 @@ export function crearTablero({ $, $$, esc, pesos, rangos, fechaCorta, fechaLarga
         ${tarjetaLimpio}
         <article class="tb-card tb-ancha"><h3>Mes a mes</h3><p>El contorno es lo alquilado; el relleno, lo cobrado. Tocá un mes para abrirlo.</p><div id="tb-meses"><div class="cargando">Calculando…</div></div></article>
         <article class="tb-card tb-tipos"><h3>Fijo y flotante</h3><p>De las horas del mes</p><div id="tb-dona"></div></article>
-
-        <article class="tb-card tb-tercio"><h3>Los días del mes</h3><p>Más oscuro, más lleno. Tocá uno para ver su agenda.</p><div id="tb-dias"></div></article>
-        <article class="tb-card tb-tercio"><h3>¿A qué hora se llena?</h3><p>Consultorios ocupados, promedio del mes</p><div id="tb-horas"></div></article>
-        <article class="tb-card tb-tercio"><h3>Consultorios</h3><p>Horas ocupadas sobre las disponibles</p><div id="tb-cons"></div></article>
+        <article class="tb-card hy-todo"><h3>Mes contra mes</h3><p>La facturación y la ocupación, una al lado de la otra</p><div id="tb-contra"></div></article>
 
         <article class="tb-card tb-tercio"><h3>Quiénes alquilan más</h3><p>Horas en ${nombre(mes)}</p><div class="tb-filas">${top.length ? top.map((x, i) => fila(x.nombre || 'Sin nombre', x.horas, maxT, `${num(x.horas)} h`, i)).join('') : '<p class="suave">Nadie todavía.</p>'}</div></article>
         <article class="tb-card tb-tercio"><h3>Dejaron de venir</h3><p>Venían seguido y hace 4 semanas o más que no</p><div id="tb-ido">${ido.length ? ido.map((x, i) => `<div class="tb-persona"><p><strong>${esc(x.nombre)}</strong>Última vez: ${fechaCorta(x.ultima)}</p><button class="tb-link" data-i="${i}">Escribirle</button></div>`).join('') : '<p class="tb-vacio">Nadie. Los que vienen seguido, siguen viniendo.</p>'}</div></article>
@@ -162,27 +159,6 @@ export function crearTablero({ $, $$, esc, pesos, rangos, fechaCorta, fechaLarga
     dona(fijas, sueltas);
     mesAMes(pedido, S, C);
 
-    // ---- los días del mes
-    const maxD = Math.max(...lista.map((x) => x.v), 0.01);
-    $('#tb-dias').innerHTML = `<div class="tb-cal">${[1, 2, 3, 4, 5, 6, 7].map((d) => `<small>${DIAS_CORTOS[d]}</small>`).join('')}${'<span></span>'.repeat(diaSemana(r.ini) - 1)}${lista.map((x, i) => (x.dom ? `<span class="dom">${i + 1}</span>`
-      : `<button data-i="${i}" class="${x.v / maxD > 0.68 ? 'osc' : ''} ${x.d === hoy ? 'hoy' : ''}" style="background:rgba(31,79,184,${(x.h ? 0.14 + (x.v / maxD) * 0.86 : 0.05).toFixed(2)})" aria-label="${esc(fechaLarga(x.d))}: ${x.h} horas">${i + 1}</button>`)).join('')}</div>`;
-    conGlobo('#tb-dias button', (el) => { const x = lista[el.dataset.i]; return [[x.h ? `${num(x.h)} h` : 'Vacío', `${fechaCorta(x.d)} · ${pct(x.v)} ocupado`]]; });
-    $$('#tb-dias button').forEach((b) => (b.onclick = () => { sinGlobo(); verDia(lista[b.dataset.i].d); }));
-
-    // ---- a qué hora se llena
-    let dias = 0; for (let d = r.ini; d <= r.fin; d = sumarDias(d, 1)) if (diaSemana(d) !== 7) dias++;
-    const hs = []; for (let h = Number(st.cfg.hora_apertura || 8); h < Number(st.cfg.hora_cierre || 21); h++) hs.push({ h, v: S.calor.filter((x) => x.hora === h).reduce((s, x) => s + x.horas, 0) / (dias * cons.length || 1) });
-    const maxH = Math.max(...hs.map((x) => x.v), 0.01);
-    $('#tb-horas').innerHTML = `<div class="tb-cols">${hs.map((x, i) => `<div class="tb-col ${x.v === maxH ? 'top' : ''}" tabindex="0" data-i="${i}" aria-label="${x.h} hs: ${pct(x.v)}"><span>${x.v === maxH ? pct(x.v) : ''}</span><i style="--a:${(x.v / maxH) * 100}%;--n:${i}"></i><small>${x.h}</small></div>`).join('')}</div>`;
-    conGlobo('#tb-horas .tb-col', (el) => { const x = hs[el.dataset.i]; return [[pct(x.v), `de ${x.h} a ${x.h + 1} hs`]]; });
-
-    // ---- consultorios
-    const bloq = new Map((S.bloq_por_consultorio || []).map((x) => [x.consultorio_id, x.horas])), jornada = hs.length * dias;
-    const cs = cons.map((c) => { const x = S.por_consultorio.find((y) => y.consultorio_id === c.id) || { horas: 0, horas_fijo: 0 }; return { c, h: x.horas, f: x.horas_fijo, v: x.horas / (jornada - (bloq.get(c.id) || 0) || 1) }; }).sort((a, b) => b.v - a.v);
-    const maxC = Math.max(...cs.map((x) => x.v), 0.01);
-    $('#tb-cons').innerHTML = `<div class="tb-filas">${cs.map((x, i) => `<div class="tb-fila" tabindex="0" data-i="${i}"><span>${esc(x.c.nombre)}</span><div><i style="--a:${(x.v / maxC) * 100}%;--n:${i}"></i></div><strong>${pct(x.v)}</strong></div>`).join('')}</div>`;
-    conGlobo('#tb-cons .tb-fila', (el) => { const x = cs[el.dataset.i]; return [[`${num(x.h)} h`, x.c.nombre], [num(x.f), 'de fijo', FIJO], [num(x.h - x.f), 'flotantes', FLOTANTE]]; });
-
     if (nuevo) subirNumeros(cont, pesos);
   }
 
@@ -199,6 +175,8 @@ export function crearTablero({ $, $$, esc, pesos, rangos, fechaCorta, fechaLarga
     while (d.length > 2 && !d[0].horas && !d[0].cobrado) d.shift();   // los meses de antes de empezar no se muestran
     const corto = (n) => (n >= 1e6 ? `$${(n / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 })} M` : n >= 1e3 ? `$${Math.round(n / 1e3)} mil` : pesos(n));
     $('#tb-meses').innerHTML = barrasMes(d, corto);
+    const u = d.slice(-4), filas = [['Alquilado', 'valor', pesos], ['Cobrado', 'cobrado', pesos], ['Gastos cargados', 'gastos', pesos], ['Horas', 'horas', num], ['Ocupación', 'oc', pct], ['Precio por hora', 'precio', pesos], ['Profesionales', 'prof', num]];
+    $('#tb-contra').innerHTML = `<table><thead><tr><th></th>${u.map((x) => `<th scope="col" class="${x.sel ? 'sel' : ''}">${x.nombre}${x.m === hoyAR().slice(0, 7) ? '<small>en curso</small>' : ''}</th>`).join('')}</tr></thead><tbody>${filas.map(([t, k, f]) => `<tr><th scope="row">${t}</th>${u.map((x) => `<td class="${x.sel ? 'sel' : ''}">${k === 'gastos' && !x[k] ? '<small>sin cargar</small>' : f(x[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     conGlobo('#tb-meses button', (e) => { const x = d[e.dataset.i]; return [[x.nombre, ''], [pesos(x.valor), 'alquilado'], [pesos(x.cobrado), 'cobrado'], [pesos(x.gastos), 'de gastos cargados']]; });
     $$('#tb-meses button').forEach((b) => (b.onclick = () => { sinGlobo(); if (d[b.dataset.i].m !== mes) { mes = d[b.dataset.i].m; pintar(); } }));
     $$('#tablero [data-mini]').forEach((el) => {
