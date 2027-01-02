@@ -1,6 +1,6 @@
 // Panel del equipo (con login).
 import {
-  crearCliente, esc, pesos, hoyAR, sumarDias, diaSemana, fechaLarga, fechaCorta, horaTxt, rangos,
+  crearCliente, esc, pesos, hoyAR, horaAR, sumarDias, diaSemana, fechaLarga, fechaCorta, horaTxt, rangos,
   faltan, esDemo, mensajeError, linkWhatsApp, waArgentina, DIAS, DIAS_CORTOS, preguntar,
 } from './comun.js';
 import { crearAsistente } from './asistente.js';
@@ -10,6 +10,7 @@ import { crearCostos } from './costos.js';
 import { crearControlWhatsapp } from './control-whatsapp.js';
 import { crearControlSemanal } from './control-semanal.js';
 import { crearQuienPago } from './quien-pago.js';
+import { crearTablero } from './tablero.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -28,7 +29,7 @@ const lunesDe = (f) => (diaSemana(f) === 7 ? sumarDias(f, 1) : sumarDias(f, 1 - 
 // Pestaña "Asistente" (asistente.js). Se crea al final, cuando ya están todas las funciones.
 let asistente = { pintar() {}, badge() {} };
 let inicio = { pintar() {} };
-let controlWa = { pintar() {} }, controlSemana = { pintar() {} }, costos = { pintar() {} }, quienPago = { pintar() {} };
+let controlWa = { pintar() {} }, controlSemana = { pintar() {} }, costos = { pintar() {} }, quienPago = { pintar() {} }, tablero = { pintar() {} };
 
 const st = {
   fecha: hoyAR(),
@@ -298,7 +299,7 @@ $('#btn-letra').onclick = () => {
 
 // ================================================================ pestañas
 // 6 secciones; algunas tienen solapas (cada solapa es una vista de las de siempre)
-const GRUPOS = { inicio: ['inicio', 'numeros'], pendientes: esDemo() ? ['pendientes', 'controles'] : ['pendientes'],   // los controles, solo en la demo
+const GRUPOS = { inicio: esDemo() ? ['inicio', 'tablero', 'numeros'] : ['inicio', 'numeros'], pendientes: esDemo() ? ['pendientes', 'controles'] : ['pendientes'],   // los controles, solo en la demo
                  agenda: ['semana', 'agenda'], cobros: esDemo() ? ['quien-pago', 'caja', 'fijos', 'costos'] : ['caja', 'fijos'],   // ídem
                  profesionales: ['profesionales'], ajustes: ['ajustes', 'asistente', 'equipo'] };
 const grupoDe = (tab) => Object.keys(GRUPOS).find((g) => GRUPOS[g].includes(tab)) || 'inicio';
@@ -311,7 +312,7 @@ function irA(tab) {
   $$('[data-de]').forEach((n) => n.classList.toggle('oculto', n.dataset.de !== g));
   $$('.subtabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
   $$('[data-vista]').forEach((s) => s.classList.toggle('oculto', s.dataset.vista !== tab));
-  ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, numeros: pintarNumeros, caja: pintarCaja, 'quien-pago': () => quienPago.pintar(), costos: () => costos.pintar(), controles: () => { controlSemana.pintar(); controlWa.pintar(); }, agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
+  ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, tablero: () => tablero.pintar(), numeros: pintarNumeros, caja: pintarCaja, 'quien-pago': () => quienPago.pintar(), costos: () => costos.pintar(), controles: () => { controlSemana.pintar(); controlWa.pintar(); }, agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
 }
 $$('.tabs button').forEach((b) => (b.onclick = () => irA(ultimaVista[b.dataset.grupo] || GRUPOS[b.dataset.grupo][0])));
 $$('.subtabs button').forEach((b) => (b.onclick = () => irA(b.dataset.tab)));
@@ -2407,12 +2408,14 @@ setInterval(() => { if (!$('#app').classList.contains('oculto') && $('#modal').c
 
 asistente = crearAsistente({ sb, st, llamar, toast, errorEn, errorDeFuncion, preguntar });
 inicio = crearInicio({ sb, $, $$, irA, errorEn });
-if (!esDemo()) { $('.subtabs[data-de="pendientes"]').remove(); $$('[data-tab="quien-pago"], [data-tab="costos"]').forEach((b) => b.remove()); }
+if (!esDemo()) { $('.subtabs[data-de="pendientes"]').remove(); $$('[data-tab="quien-pago"], [data-tab="costos"], [data-tab="tablero"]').forEach((b) => b.remove()); }
 controlWa = crearControlWhatsapp({ $, $$, esc, rangos, fechaLarga, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, irA,
   abrirReserva: modalNuevaReserva, verDia: (f) => { st.fecha = f; irA('agenda'); } });
 controlSemana = crearControlSemanal({ $, $$, esc, pesos, rangos, fechaLarga, fechaCorta, DIAS, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, leerTodo,
   cobrarReserva: detalleReserva, verFijo: (id) => detalleFijo(id, null, false) });
 costos = crearCostos({ $, esc, pesos, sb, st, hoyAR, sumarDias, diaSemana, errorEn, irA, demo: esDemo() });
+tablero = crearTablero({ $, $$, esc, pesos, rangos, fechaCorta, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, irA, errorEn,
+  verDia: (f) => { st.fecha = f; irA('agenda'); } });
 quienPago = crearQuienPago({ $, $$, esc, pesos, rangos, fechaCorta, DIAS, DIAS_CORTOS, sb, st, hoyAR, sumarDias, errorEn, leerTodo, waLink, primerNombre,
   cobrarReserva: detalleReserva, cobrarFijos: modalCobroFijos });
 
