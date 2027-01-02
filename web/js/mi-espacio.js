@@ -33,7 +33,7 @@ function datosIniciales() {
   Object.assign(st, { saldo: 9000, saldoVence: sumarDias(hoy, 40) });
   if (yo.nombre === 'Laura Gómez') {
     const mes = cuentaFijo(2, [10, 11], proximoDia(2, `${hoy.slice(0, 8)}01`)).primerMes;
-    st.fijo = { dia: 2, horas: [10, 11], cons: 5, desde: proximoDia(2, sumarDias(hoy, -56)), mesTotal: mes, mesPagado: mes, noVoy: [], estado: 'pagada' };
+    st.fijo = { dia: 2, horas: [10, 11], cons: 5, desde: proximoDia(2, sumarDias(hoy, -56)), mesTotal: mes, mesPagado: mes, liberadas: [], efecto: {}, estado: 'pagada' };
   }
   // historial: varios jueves de 17 a 19 en el Consultorio 3 y algunas sueltas
   let j = hoy; while (diaSemana(j) !== 4) j = sumarDias(j, -1); if (j === hoy) j = sumarDias(j, -7);
@@ -64,7 +64,7 @@ const pasadas = () => st.reservas.filter((r) => r.estado !== 'cancelada' && r.fe
 const pillTipo = (r) => (r.tipo === 'fijo' ? '<span class="tipo fijo">Fijo</span>' : '<span class="tipo flotante">Flotante</span>');
 function semanasFijo(n) {
   const f = st.fijo, l = []; if (!f || f.estado === 'pedido') return l;   // hasta que el equipo confirma, todavía no es suyo
-  for (let d = proximoDia(f.dia, hoyAR()); l.length < n; d = sumarDias(d, 7)) if (d >= f.desde) l.push({ tipo: 'fijo', fecha: d, horas: f.horas, cons: f.cons, estado: f.estado, noVoy: f.noVoy.includes(d) });
+  for (let d = proximoDia(f.dia, hoyAR()); l.length < n; d = sumarDias(d, 7)) if (d >= f.desde) l.push({ tipo: 'fijo', fecha: d, horas: f.horas, cons: f.cons, estado: f.estado, liberada: f.liberadas.includes(d) });
   return l;
 }
 const ordenar = (l) => l.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.horas[0] - b.horas[0]);
@@ -83,7 +83,7 @@ async function asegurar(desde, hasta) {
 }
 // Libre para mí: lo dice el simulador y no choca con otra reserva mía
 const mia = (f, h, c) => st.reservas.some((r) => r.estado !== 'cancelada' && r.fecha === f && r.cons === c && r.horas.includes(h))
-  || (st.fijo && st.fijo.dia === diaSemana(f) && f >= st.fijo.desde && st.fijo.cons === c && st.fijo.horas.includes(h) && !st.fijo.noVoy.includes(f));
+  || (st.fijo && st.fijo.dia === diaSemana(f) && f >= st.fijo.desde && st.fijo.cons === c && st.fijo.horas.includes(h) && !st.fijo.liberadas.includes(f));
 const libre = (f, h, c) => !!libres.get(f)?.get(h)?.has(c) && !mia(f, h, c);
 async function asegurarFijo(d) {
   if (libresFijo.has(d)) return;
@@ -112,7 +112,7 @@ function pintarCabecera() {
     toast('Listo: ya ve sus reservas anteriores.'); refrescar(); buscar();
   });
   $('#saldo-cab').textContent = st.saldo ? `Saldo a favor ${pesos(st.saldo)}` : 'Sin saldo a favor';
-  const p = agenda().find((r) => !r.noVoy);
+  const p = agenda().find((r) => !r.liberada);
   $('#proxima').innerHTML = p ? `<div class="tarjeta proxima tipo-${p.tipo || 'flotante'}"><img src="${foto(p.cons)}" alt="">
       <div class="txt">${pillTipo(p)} <small class="suave">Tu próxima reserva</small><div style="font:700 1.05rem var(--f-tit)">${esc(fechaLarga(p.fecha))} · ${esc(rangos(p.horas))}</div>
         <div class="suave">${esc(nombreC(p.cons))} · ${p.tipo && p.estado === 'pendiente' ? '<span class="pill alerta">Falta pagar el mes</span>' : pillEstado(p)}</div></div>
@@ -208,7 +208,7 @@ function confirmarReserva(f, hs, c, despues) {
 function pintarReservas() {
   const prox = agenda(), pas = pasadas();
   const fila = (r, acciones) => `<div class="fila tipo-${r.tipo || 'flotante'}"><img src="${foto(r.cons)}" alt="">
-    <div class="txt">${pillTipo(r)} <strong>${esc(fechaLarga(r.fecha))} · ${esc(rangos(r.horas))}</strong><br><span class="suave">${esc(nombreC(r.cons))}${r.precio ? ` · ${pesos(r.precio)}` : ''}</span> ${r.noVoy ? '<span class="pill alerta">Esta semana no venís</span>' : r.tipo ? (r.estado === 'pagada' ? '<span class="pill ok">Mes pago</span>' : r.estado === 'revision' ? '<span class="pill info">Comprobante en revisión</span>' : '<span class="pill alerta">Falta pagar el mes</span>') : acciones ? pillEstado(r) : ''}</div>
+    <div class="txt">${pillTipo(r)} <strong>${esc(fechaLarga(r.fecha))} · ${esc(rangos(r.horas))}</strong><br><span class="suave">${esc(nombreC(r.cons))}${r.precio ? ` · ${pesos(r.precio)}` : ''}</span> ${r.liberada ? '<span class="pill alerta">Hora liberada</span>' : r.tipo ? (r.estado === 'pagada' ? '<span class="pill ok">Mes pago</span>' : r.estado === 'revision' ? '<span class="pill info">Comprobante en revisión</span>' : '<span class="pill alerta">Falta pagar el mes</span>') : acciones ? pillEstado(r) : ''}</div>
     <div class="acc">${acciones || ''}</div></div>`;
   const porMes = new Map();
   for (const r of pas) { const m = r.fecha.slice(0, 7); if (!porMes.has(m)) porMes.set(m, []); porMes.get(m).push(r); }
@@ -358,15 +358,15 @@ async function pintarFijo() {
         ${f.mesTotal > f.mesPagado ? '<button class="btn btn-azul" id="pagar-mes">Pagar el mes</button>' : ''}</div>
       <h2 style="font-size:1.1rem;margin:22px 0 10px">Próximas semanas</h2>
       <div class="lista">${semanas.map((d) => `<div class="fila tipo-fijo"><div class="txt"><strong>${esc(fechaLarga(d))}</strong> · ${esc(rangos(f.horas))}
-          ${f.noVoy.includes(d) ? '<br><span class="pill alerta">Avisaste que no venís: el horario queda libre para otro</span>' : ''}</div>
-        <div class="acc">${f.noVoy.includes(d) ? `<button class="btn btn-borde btn-chico" data-voy="${d}">Al final voy</button>` : `<button class="btn btn-borde btn-chico" data-novoy="${d}">Esta semana no voy</button>`}</div></div>`).join('')}</div>`;
+          ${f.liberadas.includes(d) ? '<br><span class="pill alerta">Hora liberada: la puede usar otra persona</span>' : ''}</div>
+        <div class="acc">${f.liberadas.includes(d) ? `<button class="btn btn-borde btn-chico" data-recuperar="${d}">Recuperar la hora</button>` : `<button class="btn btn-borde btn-chico" data-liberar="${d}">Liberar hora</button>`}</div></div>`).join('')}</div>`;
     $('#pagar-mes')?.addEventListener('click', () => {
       const falta = f.mesTotal - f.mesPagado;
       abrir(`<h2>Pagar el mes</h2>${bloquePago(falta)}<button class="btn btn-azul btn-bloque" id="ok">Listo</button>`);
       $('#ok').onclick = () => { const p = cobrar(falta); f.mesPagado += falta - p.falta + (p.estado === 'revision' ? p.falta : 0); if (p.estado !== 'pendiente') f.estado = p.estado; cerrar(); toast(p.estado === 'pagada' ? 'Mes pago ✓' : 'Recibimos tu comprobante ✓'); refrescar(); };
     });
-    $$('[data-novoy]').forEach((b) => (b.onclick = () => { f.noVoy.push(b.dataset.novoy); toast('Avisamos al equipo. ¡Gracias por avisar!'); pintarFijo(); }));
-    $$('[data-voy]').forEach((b) => (b.onclick = () => { f.noVoy = f.noVoy.filter((x) => x !== b.dataset.voy); pintarFijo(); }));
+    $$('[data-liberar]').forEach((b) => (b.onclick = () => liberarHora(b.dataset.liberar)));
+    $$('[data-recuperar]').forEach((b) => (b.onclick = () => recuperarHora(b.dataset.recuperar)));
     return;
   }
   const p = patron();
@@ -400,6 +400,34 @@ async function pintarFijo() {
     $('#fj-ok')?.addEventListener('click', () => confirmarFijo(d, hs, c));
   };
 }
+// Liberar la hora de una semana. Con 48 h o más: si el mes está pago, queda a favor por 30 días; si no, esa semana no se cobra.
+// Con menos de 48 h la puede liberar igual, pero se paga.
+const DIAS_A_FAVOR = 30;
+function liberarHora(d) {
+  const f = st.fijo, valor = P('fijo', f.horas, d), aTiempo = faltanHoras(d, f.horas[0]) >= HORAS_CAMBIO;
+  const mesActual = [hoyAR(), f.desde].sort()[1].slice(0, 7), enElMes = d.slice(0, 7) === mesActual, pago = enElMes && f.mesPagado >= f.mesTotal;
+  const vence = sumarDias(d, DIAS_A_FAVOR), n = f.horas.length, hs = n === 1 ? 'La hora' : `Las ${n} horas`;
+  abrir(`<h2>¿Liberar esta hora?</h2><p style="margin:0"><span class="tipo fijo">Fijo</span> <strong>${esc(fechaLarga(d))} · ${esc(rangos(f.horas))}</strong> · ${esc(nombreC(f.cons))}</p>
+    <p class="suave" style="margin:6px 0 0">${hs} de ese día ${n === 1 ? 'queda libre' : 'quedan libres'} para otra persona. Las demás semanas siguen siendo tuyas.</p>
+    ${!aTiempo ? `<p class="nota no">Faltan menos de ${HORAS_CAMBIO} horas: la podés liberar, pero se paga igual.</p>`
+      : pago ? `<p class="nota ok">Como ya pagaste el mes, te quedan <strong>${pesos(valor)}</strong> a favor para usar en otro horario, hasta el ${esc(fechaCorta(vence))}.</p>`
+      : `<p class="nota ok">Esa semana no se te cobra: son ${pesos(valor)} menos.</p>`}
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-azul" id="ok">Liberar hora</button><button class="btn btn-borde" id="no">Volver</button></div>`);
+  $('#no').onclick = cerrar;
+  $('#ok').onclick = () => {
+    const e = { favor: aTiempo && pago ? valor : 0, menos: aTiempo && enElMes && !pago ? valor : 0 };
+    f.liberadas.push(d); f.efecto[d] = e; st.saldo += e.favor; f.mesTotal -= e.menos;
+    cerrar(); toast(e.favor ? `Hora liberada. Te quedan ${pesos(e.favor)} a favor.` : 'Hora liberada. ¡Gracias por avisar!'); refrescar();
+  };
+}
+function recuperarHora(d) {
+  const f = st.fijo, e = f.efecto[d] || { favor: 0, menos: 0 };
+  const no = f.horas.some((h) => mia(d, h, f.cons)) ? 'Ya la reservaste de nuevo como flotante.' : st.saldo < e.favor ? 'Ya usaste el saldo que te quedó por liberarla. Podés reservarla como flotante si sigue libre.' : '';
+  if (no) return abrir(`<h2>No se puede recuperar</h2><p class="nota no">${no}</p>`);
+  f.liberadas = f.liberadas.filter((x) => x !== d); delete f.efecto[d]; st.saldo -= e.favor; f.mesTotal += e.menos;
+  toast('Listo: la hora vuelve a ser tuya.'); refrescar();
+}
+
 function sueltasDelFijo({ dia, horas, cons, desde }) {
   const sueltas = proximas().filter((r) => diaSemana(r.fecha) === dia && r.cons === cons && r.horas.join() === horas.join() && r.fecha >= desde);
   return { sueltas, aCuenta: sueltas.filter((r) => r.estado !== 'pendiente').reduce((t, r) => t + r.precio - (r.falta || 0), 0) };
@@ -415,7 +443,7 @@ function confirmarFijo(dia, horas, cons) {
     <p class="nota alerta">Primero lo confirmamos nosotros y te avisamos. Recién ahí pagás el primer mes. Después se paga por mes, del 1 al 10.</p>
     <button class="btn btn-azul btn-bloque" id="ok">Enviar el pedido</button>`);
   $('#ok').onclick = () => {
-    st.fijo = { dia, horas, cons, desde, mesTotal: c.primerMes, mesPagado: 0, noVoy: [], estado: 'pedido' };
+    st.fijo = { dia, horas, cons, desde, mesTotal: c.primerMes, mesPagado: 0, liberadas: [], efecto: {}, estado: 'pedido' };
     cerrar(); toast('Recibimos tu pedido. Te avisamos cuando esté confirmado.'); refrescar();
   };
 }

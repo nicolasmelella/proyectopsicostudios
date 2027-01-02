@@ -92,6 +92,8 @@ entiende con reglas, no con IA.
 - **Ya cargados sin celular:** en el sistema real, una cuenta nueva con el nombre de alguien ya cargado la tiene que unir el equipo.
 - **Quién confirma:** la reserva flotante es directa, también para alguien nuevo. El horario fijo es un pedido: lo confirma el
   equipo y recién después se paga el primer mes. (La web pública hoy es distinta: el fijo se activa al pagarlo.)
+- **Liberar hora (fijo):** libera la hora de una semana para otra persona. Con 48 horas o más: si el mes está pago, le queda a
+  favor por 30 días; si no, esa semana no se cobra. Con menos de 48 horas se paga igual. La puede recuperar si sigue libre.
 - **Color:** azul es fijo y rosa es flotante, en todas las listas.
 - **Arranque interno:** la página no tiene ningún link desde la web pública. Primero la usa y la prueba el equipo.
 - Cancelar es aparte y no cambió: más de 72 horas, saldo a favor por dos meses; menos, sin reintegro.
