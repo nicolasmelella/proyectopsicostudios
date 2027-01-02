@@ -1186,24 +1186,12 @@ function modalNuevaReserva({ consultorio, fecha, horas = [], modo = 'horas', lib
       </div>
       <div class="campo"><label for="n-coment">Comentario (opcional)</label>
         <textarea id="n-coment" rows="2" maxlength="1000" placeholder="Algo a tener en cuenta (ej: necesita camilla)"></textarea></div>
-      <p class="aviso aviso-alerta oculto" id="n-prometida" role="status"></p>
       <p class="ayuda" id="n-ayuda"></p>
       <div id="n-error" class="aviso aviso-error oculto" role="alert"></div>
       <button class="btn btn-acento btn-bloque" id="n-guardar">Guardar reserva</button>
     </form>`);
   conectarPersona();
   let precios = null, aPagar = 0;
-  // Ese lugar ya se le confirmó a otra persona por WhatsApp: avisa, no impide guardar (por ahora, solo en la demo)
-  if (esDemo()) controlWa.calendario().then(({ filas }) => {
-    const form = $('#form-nr'); if (!form) return;
-    const ver = () => {
-      const f = $('#n-fecha').value, c = Number($('#n-cons').value), hs = horasElegidas(), yo = normal($('#n-nombre').value);
-      const x = filas.find((y) => y.consultorio_id === c && hs.includes(y.hora) && (esFijo() ? y.fecha >= f && diaSemana(y.fecha) === diaSemana(f) : y.fecha === f) && normal(y.nombre) !== yo);
-      $('#n-prometida').classList.toggle('oculto', !x);
-      if (x) $('#n-prometida').textContent = `Ojo: por WhatsApp ya se le confirmó ese lugar a ${x.nombre} (${fechaLarga(x.fecha)}, ${x.hora} hs).`;
-    };
-    ['input', 'change', 'click'].forEach((e) => form.addEventListener(e, () => setTimeout(ver))); ver();
-  }).catch(() => {});
   const esFijo = () => modo === 'fijo';
   const precioDe = (h, f) => {
     const franja = h < Number(st.cfg.hora_fin_manana) ? 'manana' : 'tarde', mod = esFijo() ? 'fijo' : 'suelta';
@@ -2430,8 +2418,8 @@ if (!esDemo()) { $('.subtabs[data-de="pendientes"]').remove(); $$('[data-tab="qu
   // una sola agenda: la de antes queda adentro, como "Planilla completa"
   $('.tabs [data-grupo="agenda"]').hidden = true; $$('[data-vista="semana"], [data-vista="agenda"]').forEach((x) => x.classList.add('hoja'));
   $('.fila-sub[data-de="agenda"]').insertAdjacentHTML('afterbegin', '<button class="btn btn-borde btn-chico" id="ag-volver">◀ Volver a Agenda</button>'); $('#ag-volver').onclick = () => irA('hoy'); }
-controlWa = crearControlWhatsapp({ DIAS, abrirModal, cerrarModal, alCambiar: () => refrescar(), $, $$, esc, rangos, fechaLarga, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, irA,
-  abrirReserva: modalNuevaReserva, verDia: (f) => { st.fecha = f; irA('agenda'); } });
+controlWa = crearControlWhatsapp({ DIAS, pesos, toast, abrirModal, cerrarModal, alCambiar: () => refrescar(), $, $$, esc, rangos, fechaLarga, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, irA,
+  verDia: (f) => { st.fecha = f; irA('agenda'); } });
 controlSemana = crearControlSemanal({ $, $$, esc, pesos, rangos, fechaLarga, fechaCorta, DIAS, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, leerTodo,
   cobrarReserva: detalleReserva, verFijo: (id) => detalleFijo(id, null, false) });
 costos = crearCostos({ $, esc, pesos, sb, st, hoyAR, sumarDias, diaSemana, errorEn, irA, demo: esDemo() });

@@ -5,7 +5,7 @@ import { crearCuentas, celular } from '../web/js/acceso.js';
 import { revisarSemana } from '../web/js/control-semanal.js';
 import { agruparPagos, compensarFijos } from '../web/js/quien-pago.js';
 import { entenderPedido, buscarOrigen, fechaDestino } from '../web/js/mi-asistente.js';
-import { enCalendario, revisarAcuerdos } from '../web/js/control-whatsapp.js';
+import { avisoCorto, revisarAcuerdos } from '../web/js/control-whatsapp.js';
 import { sumarDias, diaSemana } from '../web/js/comun.js';
 
 // ---- costos
@@ -79,7 +79,7 @@ assert.equal(fechaDestino({ siguiente: true }, { hoy, desde: '2027-01-09' }), '2
 
 // ---- control de WhatsApp: lo acordado por chat contra lo cargado
 const T = (profesional_id, fecha, horas, consultorio_id) => ({ profesional_id, nombre: `P${profesional_id}`, fecha, horas, consultorio_id });
-const A = (id, x, tipo = 'reserva', antes) => ({ id, tipo, antes, ...x });
+const A = (id, x, tipo = 'reserva', antes) => ({ id, tipo, antes, comprobante: { monto: 1 }, ...x });
 const ver = (acuerdos, cargados) => revisarAcuerdos({ acuerdos, cargados, consultorios: [1, 2], hoy }).map((y) => y.estado);
 const F = '2027-01-08', G = '2027-01-09';
 assert.deepEqual(ver([A(1, T(1, F, [9], 1))], [T(1, F, [9, 10], 1)]), ['ok']);
@@ -97,22 +97,28 @@ assert.deepEqual(ver([A(1, T(1, F, [9], 1), 'cancela')], [T(2, F, [9], 1)]), ['o
 assert.deepEqual(ver([A(1, T(1, G, [15], 1), 'mueve', { fecha: F, horas: [9] })], [T(1, G, [15], 1), T(1, F, [9], 1)]), ['sigue']);
 assert.deepEqual(ver([A(1, T(1, G, [15], 1), 'mueve', { fecha: F, horas: [9] })], [T(1, G, [15], 1)]), ['ok']);
 assert.deepEqual(ver([A(1, T(1, '2027-01-01', [9], 1))], []), []);                                  // ya pasó
-// ---- supervisor de horas: fijos pedidos por chat y lo que se ve en el calendario
+// ---- supervisor de horas: fijos pedidos por chat, comprobante y avisos
 const S4 = ['2027-01-08', '2027-01-15', '2027-01-22', '2027-01-29'], rev = (acuerdos, cargados) => revisarAcuerdos({ acuerdos, cargados, consultorios: [1, 2, 6], hoy });
-const fijo = (id, p, c) => ({ id, tipo: 'fijo', fechas: S4, ...T(p, S4[0], [9], c) }), Fj = (p, f, c) => ({ ...T(p, f, [9], c), fijo: true });
+const fijo = (id, p, c) => ({ id, tipo: 'fijo', comprobante: { monto: 1 }, fechas: S4, ...T(p, S4[0], [9], c) }), Fj = (p, f, c) => ({ ...T(p, f, [9], c), fijo: true });
 let v = rev([fijo(1, 1, 1)], []);
-assert.equal(v.length, 1); assert.equal(v[0].estado, 'falta'); assert.equal(enCalendario(v).filas.length, 4);             // las cuatro semanas
+assert.equal(v.length, 1); assert.equal(v[0].estado, 'falta');
 assert.equal(rev([fijo(1, 1, 1)], [Fj(1, S4[1], 1)])[0].estado, 'ok');                                                    // una semana libre no lo vuelve "sin cargar"
 assert.notEqual(rev([fijo(1, 1, 1)], [T(1, S4[0], [9], 1)])[0].estado, 'ok');                                             // una reserva suelta no es un fijo
 v = rev([fijo(1, 1, 1)], [T(2, S4[2], [9], 1)]);                                                                            // choca la tercera semana
 assert.equal(v[0].estado, 'pisa'); assert.equal(v[0].fecha, S4[2]); assert.deepEqual(v[0].libres, [2, 6]);
-assert.equal(enCalendario(v).marcas.get(`${S4[2]}|1|9`).clase, 'choca'); assert.equal(enCalendario(v).filas.length, 3);
-let cal = enCalendario(rev([A(1, T(1, F, [9, 10], null)), A(2, T(2, F, [9], null))], []));                                // sin consultorio: uno a cada lugar, sin encimarse
-assert.deepEqual(cal.filas.map((x) => [x.consultorio_id, x.hora]), [[1, 9], [1, 10], [2, 9]]);
-cal = enCalendario(rev([A(1, T(1, F, [9], 1)), A(2, T(2, F, [9], 1))], [])); assert.equal(cal.filas.length, 1); assert.deepEqual(cal.filas[0].acuerdos, [1, 2]); assert.ok(cal.filas[0].choca);
-cal = enCalendario(rev([A(1, T(1, F, [9], 1))], [T(1, F, [9], 1)])); assert.equal(cal.filas.length, 0); assert.equal(cal.marcas.get(`${F}|1|9`).clase, 'ok');
-cal = enCalendario(rev([A(1, T(1, F, [9], 1), 'cancela')], [T(1, F, [9], 1)])); assert.equal(cal.filas.length, 0); assert.equal(cal.marcas.get(`${F}|1|9`).clase, 'sigue');
-assert.equal(enCalendario(rev([A(1, T(1, F, [9], 1), 'cancela')], [])).marcas.size, 0);
+// sin comprobante no está reservado: no avisa ni le discute la hora a quien sí lo mandó
+const sin = { comprobante: null };
+v = rev([A(1, { ...T(1, F, [9], 1), ...sin })], []); assert.equal(v[0].estado, 'sinpago');
+assert.equal(rev([A(1, { ...T(1, F, [9], 1), ...sin })], [T(2, F, [9], 1)])[0].estado, 'sinpago');
+v = rev([A(1, { ...T(1, F, [9], 1), ...sin }), A(2, T(2, F, [9], 1))], []); assert.deepEqual(v.map((x) => x.estado), ['sinpago', 'falta']);
+v = rev([{ ...fijo(1, 1, 1), ...sin }], []); assert.equal(v[0].estado, 'sinpago');
+assert.equal(rev([A(1, { ...T(1, F, [9], 1), ...sin })], [T(1, F, [9], 1)])[0].estado, 'ok');         // ya la cargó el equipo
+assert.equal(rev([A(1, { ...T(1, F, [9], 1), ...sin }, 'cancela')], [T(1, F, [9], 1)])[0].estado, 'sigue');
+assert.equal(rev([A(1, { ...T(1, G, [15], 1), ...sin }, 'mueve', { fecha: F, horas: [9] })], [])[0].estado, 'falta'); // lo movido ya estaba pago
+const corto = (acuerdos, cargados) => avisoCorto(rev(acuerdos, cargados)[0], 'viernes 8 de ene · 9 a 10', 'C1');
+assert.match(corto([A(1, T(1, F, [9], 1))], [T(2, F, [9], 1)]), /se está pisando: P1, .*Ya la tiene P2/);
+assert.match(corto([A(1, T(1, F, [9], 1)), A(2, T(2, F, [9], 1))], []), /También mandó el comprobante P2/);
+assert.match(corto([A(1, T(1, F, [9], 1))], []), /no está en la agenda/); assert.match(corto([A(1, T(1, F, [9], 1), 'cancela')], [T(1, F, [9], 1)]), /canceló/);
 // ---- ingreso con clave y recuperarla sin ayuda
 let reloj = 0;
 const cta = crearCuentas({ cuentas: new Map([['1141234567', { nombre: 'Ana María Núñez', clave: 'vieja123' }], ['2215556666', { nombre: 'Beto Paz', clave: null }]]), ahora: () => reloj, codigoNuevo: () => '123456' });

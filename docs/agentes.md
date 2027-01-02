@@ -32,9 +32,8 @@ en la demo: Pendientes → Controles.
 
 ## Supervisor de horas (antes "Control de WhatsApp")
 
-Dos objetivos: que las horas pedidas por WhatsApp queden agendadas, y que lo confirmado por chat se vea en el
-calendario. En la demo, lo confirmado sin cargar aparece en la Agenda en verde y ocupa el lugar; los avisos salen
-arriba de la Agenda. Entiende también horarios fijos. En la planilla completa todavía no se marca.
+Solo supervisa. Avisa arriba de la Agenda y en Pendientes → Controles, y además por mail (Nico y Bianca)
+y en el grupo de WhatsApp del equipo. Entiende también horarios fijos.
 
 **Objetivo:** que lo acordado por WhatsApp esté bien cargado y que no se pise ninguna hora.
 
@@ -45,10 +44,16 @@ el panel (Agenda y Pendientes → Controles) cuando una hora prometida:
 - no está cargada, o está cargada en otra hora o consultorio;
 - se canceló o se movió y sigue ocupando el lugar.
 
+**Cuándo cuenta como confirmada:** recién cuando mandan el comprobante por el chat. Sin comprobante no avisa. Que la
+plata haya entrado lo mira una persona.
+
 **No hace solo:** responder mensajes, cargar, mover ni cancelar reservas. Los pagos se controlan en "Quién pagó".
 
 La IA solo lee la charla; la comparación la hace el sistema (`web/js/control-whatsapp.js`). Como puede leer mal, cada
 aviso muestra la charla y se puede descartar. Hoy es una demo con charlas inventadas y no aparece en el panel real.
+
+**Ojo con el grupo:** según Meta, mandar a grupos por la vía oficial pide una cuenta de empresa oficial (OBA) y no funciona con
+números que usan la app WhatsApp Business. Si no se puede, el mismo aviso va por chat a cada uno.
 
 **Falta para hacerlo de verdad:** conectar WhatsApp, guardar las charlas con acceso solo del equipo, y avisarles a los
 profesionales que esa línea se revisa.
