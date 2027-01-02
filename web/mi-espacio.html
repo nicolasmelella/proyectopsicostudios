@@ -38,7 +38,7 @@
     .btn-bloque { width: 100%; }
     .lnk { background: none; border: 0; color: var(--azul); font-weight: 700; text-decoration: underline; cursor: pointer; padding: 0; }
     .pill { display: inline-block; border-radius: 999px; padding: 3px 10px; font: 700 .74rem var(--f-tit); }
-    .pill.ok { background: var(--verde-f); color: var(--verde); } .pill.alerta { background: var(--ambar-f); color: var(--ambar); } .pill.info { background: #e6ecf5; color: var(--azul); }
+    .pill.ok { background: var(--verde-f); color: var(--verde); } .pill.alerta { background: var(--ambar-f); color: var(--ambar); } .pill.info { background: #e6ecf5; color: var(--azul); } .pill.no { background: #fbe3e3; color: #9b1c1c; }
     .tarjeta { background: #fff; border: 1px solid var(--linea); border-radius: 18px; padding: 18px; }
     .suave { color: var(--gris); }
 
@@ -113,15 +113,27 @@
     .numeros b { display: block; font: 800 1.15rem var(--f-tit); }
     .numeros small { color: var(--gris); }
 
-    /* asistente */
-    .as { max-width: 680px; }
-    .as-chat { display: flex; flex-direction: column; gap: 10px; min-height: 260px; max-height: 58vh; overflow-y: auto; padding: 2px; }
-    .as-m { max-width: 86%; align-self: flex-start; background: var(--fondo); border-radius: 16px 16px 16px 4px; padding: 10px 14px; }
-    .as-m.yo { align-self: flex-end; background: var(--azul); color: #fff; border-radius: 16px 16px 4px 16px; }
-    .as-ops { display: flex; flex-wrap: wrap; gap: 8px; }
-    .as-ops .btn { white-space: normal; text-align: left; }
-    .as-form { display: flex; gap: 8px; margin-top: 14px; }
-    .as-form input { flex: 1; min-width: 0; border: 1px solid var(--linea); border-radius: 999px; padding: 11px 16px; }
+    /* demo de WhatsApp: el celular del profesional y el panel del equipo, lado a lado */
+    .abrir-wa { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; } .abrir-wa .btn { background: #1f7a4d; color: #fff; }
+    .wa { position: fixed; inset: 0; z-index: 40; background: var(--fondo); display: flex; flex-direction: column; }
+    .wa-top { background: var(--azul); color: #fff; padding: 10px 16px; display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+    .wa-top strong { font: 700 1rem var(--f-tit); }
+    .wa-lados { display: none; gap: 6px; padding: 10px 12px 0; } .wa-lados button { flex: 1; border: 1px solid var(--linea); background: #fff; color: var(--gris); border-radius: 999px; padding: 9px 8px; font: 700 .85rem var(--f-tit); }
+    .wa-lados button[aria-pressed="true"] { background: var(--azul); color: #fff; }
+    .wa-dos { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 520px); gap: 24px; justify-content: center; padding: 16px; }
+    .wa-lado { display: flex; flex-direction: column; min-height: 0; background: #fff; border: 1px solid var(--linea); border-radius: 18px; overflow: hidden; }
+    .wa-cab { padding: 10px 14px; border-bottom: 1px solid var(--linea); } .wa-cab strong { font: 700 1rem var(--f-tit); } .wa-cab small { display: block; color: var(--gris); }
+    .wa-lado.cel .wa-cab { background: #1f7a4d; color: #fff; border: 0; } .wa-lado.cel .wa-cab small { color: #e3f3ea; }
+    .wa-chat { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 8px; background: #efe9e1; } .panel .wa-chat { background: var(--fondo); }
+    .wa-m { max-width: 86%; align-self: flex-start; background: #fff; border-radius: 4px 14px 14px 14px; padding: 8px 12px; overflow-wrap: anywhere; } .wa-m.mia { align-self: flex-end; background: #d9f5cf; border-radius: 14px 4px 14px 14px; }
+    .panel .wa-m.mia { background: #dfe7f2; } .panel .wa-m.equipo { background: #fbdcea; }
+    .wa-hora { display: block; text-align: right; color: #5b6472; font-size: .75rem; } .wa-de { display: block; font-weight: 700; color: var(--azul); }
+    .wa-nota { align-self: center; text-align: center; background: #fff6d6; border-radius: 10px; padding: 6px 12px; font-size: .88rem; }
+    .wa-ops { display: grid; gap: 4px; width: 86%; } .wa-ops button { border: 0; background: #fff; color: #14613b; border-radius: 10px; padding: 10px 12px; font: 700 .92rem var(--f-txt, inherit); cursor: pointer; }
+    .wa-ej { padding: 8px 12px 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .88rem; } .wa-ej .lnk { text-align: left; }
+    .wa-form { display: flex; gap: 8px; padding: 10px 12px; } .wa-form input { flex: 1; min-width: 0; border: 1px solid var(--linea); border-radius: 999px; padding: 11px 16px; }
+    .wa-estado { padding: 8px 14px; font-size: .9rem; border-bottom: 1px solid var(--linea); }
+    @media (max-width: 800px) { .wa-lados { display: flex; } .wa-dos { grid-template-columns: minmax(0, 1fr); padding: 10px 12px 12px; } .wa[data-lado="cel"] .panel, .wa[data-lado="panel"] .cel { display: none; } }
     /* ventana */
     .capa { position: fixed; inset: 0; z-index: 60; background: rgba(8,14,30,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
     .hoja { background: #fff; border-radius: 20px; max-width: 520px; width: 100%; max-height: 92vh; overflow: auto; padding: 22px; position: relative; }
@@ -154,7 +166,6 @@
       .proxima { flex-wrap: wrap; }
       .proxima img { width: 84px; height: 64px; }
       .px-acc { width: 100%; } .px-acc .btn { flex: 1 1 40%; }
-      .tabs button:last-child { grid-column: 1 / -1; }
       .hola h1 { font-size: 1.4rem; }
       .tabs { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; }
       .numeros { gap: 6px; } .numeros > div { padding: 8px; } .numeros b { font-size: .95rem; }
@@ -183,11 +194,11 @@
       <div class="der"><button class="btn btn-borde btn-chico" id="salir">Salir</button></div>
     </div></header>
     <main class="ancho" style="padding-bottom:70px">
-      <div class="hola"><h1 id="hola"></h1><div id="por-unir"></div><div id="proxima"></div><div id="aviso-libre"></div></div>
+      <div class="hola"><h1 id="hola"></h1><div id="por-unir"></div><div id="proxima"></div><div id="aviso-libre"></div>
+        <p class="abrir-wa"><button class="btn btn-chico" id="abrir-wa">Mover una hora por WhatsApp</button> <small class="suave">Demo</small></p></div>
       <nav class="tabs" role="tablist" aria-label="Secciones">
         <button role="tab" data-tab="reservar" aria-selected="true">Reservar</button>
         <button role="tab" data-tab="reservas" aria-selected="false">Mis reservas</button>
-        <button role="tab" data-tab="asistente" aria-selected="false">Mover una hora</button>
         <button role="tab" data-tab="fijo" aria-selected="false">Horario fijo</button>
         <button role="tab" data-tab="avisos" aria-selected="false">Avisos <span class="num oculto" id="n-avisos"></span></button>
       </nav>
@@ -205,13 +216,25 @@
         <div id="resultados"></div>
       </section>
       <section data-vista="reservas" class="oculto"><div id="mis-reservas"></div></section>
-      <section data-vista="asistente" class="oculto"><div class="tarjeta as">
-        <div id="as-chat" class="as-chat" role="log" aria-live="polite"></div>
-        <form id="as-form" class="as-form"><input id="as-texto" maxlength="300" autocomplete="off" aria-label="Escribí qué querés mover o reservar" placeholder="Ej: pasar lo del jueves al viernes a la tarde"><button class="btn btn-azul">Enviar</button></form>
-      </div></section>
       <section data-vista="fijo" class="oculto"><div id="mi-fijo"></div></section>
       <section data-vista="avisos" class="oculto"><div id="mis-avisos"></div></section>
     </main>
+  </div>
+
+  <!-- Demo: la misma charla vista desde el celular y desde el panel -->
+  <div class="wa oculto" id="wa" data-lado="cel" role="dialog" aria-modal="true" aria-label="Demo de WhatsApp">
+    <div class="wa-top"><strong>Demo de WhatsApp</strong><button class="btn btn-borde btn-chico" id="wa-cerrar">Volver a la página</button></div>
+    <div class="wa-lados"><button type="button" data-lado-wa="cel" aria-pressed="true">Celular del psicólogo</button><button type="button" data-lado-wa="panel" aria-pressed="false">Panel del equipo</button></div>
+    <div class="wa-dos">
+      <section class="wa-lado cel"><div class="wa-cab"><strong>Psico Studios</strong><small>Lo que ve el psicólogo en su WhatsApp</small></div>
+        <div class="wa-chat" id="wa-cel" role="log" aria-live="polite"></div>
+        <div class="wa-ej" id="wa-ejemplos"></div>
+        <form class="wa-form" id="wa-form"><input id="wa-texto" maxlength="300" autocomplete="off" aria-label="Escribir como el psicólogo" placeholder="Escribí un mensaje"><button class="btn btn-azul">Enviar</button></form></section>
+      <section class="wa-lado panel"><div class="wa-cab"><strong id="wa-quien"></strong><small>Lo que ven ustedes en el panel, en Asistente</small></div>
+        <div class="wa-estado"><span id="wa-estado"></span> <button type="button" class="lnk oculto" id="wa-devolver">Devolver al automático</button></div>
+        <div class="wa-chat" id="wa-panel" role="log"></div>
+        <form class="wa-form" id="wa-form-panel"><input id="wa-texto-panel" maxlength="300" autocomplete="off" aria-label="Contestar como el equipo" placeholder="Contestar como el equipo"><button class="btn btn-azul">Enviar</button></form></section>
+    </div>
   </div>
 
   <div class="capa oculto" id="capa" role="dialog" aria-modal="true"><div class="hoja" id="hoja"></div></div>

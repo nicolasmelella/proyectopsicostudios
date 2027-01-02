@@ -77,8 +77,18 @@ devuelve el WhatsApp, así que el agente necesita una versión propia, de solo l
 
 ## Mover una hora (lado del profesional)
 
-Hay una demo en "Mi espacio": el profesional escribe qué quiere mover y elige entre los horarios libres. En la demo
-entiende con reglas, no con IA.
+En "Mi espacio" se mueve con el botón **Mover hora**. Escribiendo, se hace por **WhatsApp** (la página no tiene chat). La demo
+(`/mi-espacio?demo&wa`) muestra la misma charla de los dos lados, el celular del profesional y el panel; entiende con reglas, no con IA.
+
+**Cómo conviven los chats.** Hay una sola charla por persona, la de WhatsApp, y una sola agenda:
+- El profesional escribe por WhatsApp y el asistente automático contesta y mueve la hora con las mismas reglas que la página.
+- El equipo ve esa charla en el panel (*Asistente → Conversaciones*). Si contesta desde ahí o desde el celular, el automático se
+  calla en ese chat hasta que se lo devuelven o pasan 60 minutos.
+- Lo que no puede resolver queda *Para atender*. Para reservar manda el enlace de la página: no reserva por chat.
+
+**Antes de prender el asistente real** (`20_asistente.sql`, instalado y apagado) hay que pasarle las reglas nuevas. Hoy mueve con 24 horas
+en vez de 48, no cuenta los 2 cambios por mes, da horas a favor por 30 días y deja la diferencia como saldo a pagar. El texto
+inicial de *Cancelaciones* también dice 24 horas y saldo a favor.
 
 - Se puede cambiar **hasta 48 horas antes** del turno, y **hasta dos veces por mes** por profesional.
 - Con menos de 48 horas ya no se cambia y la hora **se paga igual**.

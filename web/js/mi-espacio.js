@@ -4,7 +4,7 @@
 // la disponibilidad y los precios salen del simulador de siempre.
 import { crearCliente, esc, pesos, hoyAR, horaAR, sumarDias, diaSemana, fechaLarga, fechaCorta, horaTxt, rangos, precioHora, DIAS } from './comun.js';
 import { crearAcceso } from './acceso.js';
-import { crearAsistenteEspacio } from './mi-asistente.js';
+import { crearCharlaWhatsapp } from './mi-asistente.js';
 import { CATALOGO, personas } from './catalogo.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -59,7 +59,7 @@ function datosIniciales() {
   // una paga para mañana: ya no se puede cambiar (menos de 48 h)
   let d1 = sumarDias(hoy, 1); if (diaSemana(d1) === 7) d1 = sumarDias(d1, 1);
   agregar({ fecha: d1, horas: [8], cons: 4, estado: 'pagada' });
-  // y una paga, de 9 a 10, para probar el cambio con el asistente
+  // y una paga, de 9 a 10, para probar el cambio
   let d5 = sumarDias(hoy, 5); while ([4, 7].includes(diaSemana(d5)) || d5 === d2) d5 = sumarDias(d5, 1);
   agregar({ fecha: d5, horas: [9], cons: 1, estado: 'pagada' });
   // un aviso pedido: el viernes que viene a las 18
@@ -149,11 +149,11 @@ function pintarCabecera() {
     toast('Listo: ya ve sus reservas anteriores.'); refrescar(); buscar();
   });
   const prox = agenda().filter((r) => !r.liberada), p = prox[0];
-  const no = p && noSePuedeMover(p), otra = no && prox.some((r) => !noSePuedeMover(r));
+  const no = p && noSePuedeMover(p), otra = no && prox.some((r) => !noSePuedeMover(r));   // si esta ya no se puede, ofrece mover otra
   // Todo lo que se puede hacer con la próxima, sin tener que entrar a otra pantalla
   const acciones = p ? [
     ['guardada', 'sinpagar'].includes(p.estado) && !p.tipo ? '<button class="btn btn-azul btn-chico" id="px-pagar">Pagar</button>' : '',
-    !no ? '<button class="btn btn-azul btn-chico" id="px-mover">Mover hora</button>' : otra ? '<button class="btn btn-azul btn-chico" data-ir="asistente">Mover otra hora</button>' : '',
+    !no ? '<button class="btn btn-azul btn-chico" id="px-mover">Mover hora</button>' : otra ? '<button class="btn btn-azul btn-chico" data-ir="reservas">Mover otra hora</button>' : '',
     p.tipo === 'fijo' ? '<button class="btn btn-borde btn-chico" id="px-liberar">Liberar hora</button>' : '',
     '<button class="btn btn-borde btn-chico" data-ir="reservas">Ver mis reservas</button>'].join('') : '';
   $('#proxima').innerHTML = p ? `<div class="tarjeta proxima tipo-${p.tipo || 'flotante'}"><img src="${foto(p.cons)}" alt="">
@@ -178,7 +178,7 @@ function irA(tab) {
   st.tab = tab;
   $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
   $$('[data-vista]').forEach((s) => s.classList.toggle('oculto', s.dataset.vista !== tab));
-  ({ reservar: () => {}, reservas: pintarReservas, fijo: pintarFijo, avisos: pintarAvisos, asistente: () => asistente.pintar() })[tab]();
+  ({ reservar: () => {}, reservas: pintarReservas, fijo: pintarFijo, avisos: pintarAvisos })[tab]();
 }
 $$('.tabs button').forEach((b) => (b.onclick = () => irA(b.dataset.tab)));
 function refrescar() { pintarCabecera(); irA(st.tab); }
@@ -557,10 +557,10 @@ $('#simular-libre').onclick = () => {
   pintarCabecera(); window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 
-// ---------------------------------------------------------------- asistente: mover o reservar escribiendo
-const asistente = crearAsistenteEspacio({
+// ---------------------------------------------------------------- demo: lo mismo, por WhatsApp
+const whatsapp = crearCharlaWhatsapp({
   $, esc, horaTxt, rangos, fechaLarga, pesos, hoyAR, nombreC, proximas: () => agenda().filter((r) => !r.liberada), agenda, pillTipo, corte,
-  nombre: () => yo.nombre.split(' ')[0], nombreDia: (f) => DIAS[diaSemana(f)].toLowerCase(),
+  nombreCompleto: () => yo.nombre, alias: ALIAS, nombreDia: (f) => DIAS[diaSemana(f)].toLowerCase(),
   // hasta fin del mes que viene, como en la web
   fechaMax: () => { const [a, m] = hoyAR().split('-').map(Number); return new Date(Date.UTC(a, m + 1, 0)).toISOString().slice(0, 10); },
   puedeMover: noSePuedeMover, quedan: textoCambios,
@@ -583,14 +583,30 @@ const asistente = crearAsistenteEspacio({
     if (ops.length <= 4) return ops;
     return [0, 1, 2, 3].map((i) => ops[Math.round((i * (ops.length - 1)) / 3)]);
   },
-  mover: (r, f, hs, c, listo) => hacerCambio(r, f, hs, c, () => { pintarCabecera(); listo(); }),
-  reservar: (f, hs, c, listo) => confirmarReserva(f, hs, c, listo),
+  // Mismas reglas que en la página. Devuelve el motivo si no se pudo.
+  async mover(r, f, hs, c) {
+    const yaNo = r.tipo === 'fijo' ? st.fijo?.liberadas.includes(r.fecha) : r.estado === 'cancelada';
+    const no = yaNo ? 'Esa hora ya la moviste o la cancelaste.' : noSePuedeMover(r);
+    if (no) return no;
+    if (!(await sigueLibre(r, f, hs, c))) return 'Ese horario se acaba de ocupar. No cambié nada: decime otro día u horario.';
+    aplicarCambio(r, f, hs, c, r.estado !== 'sinpagar' && P(modalidad(r), hs, f) > r.precio ? 'revision' : null);
+    refrescar(); if (st.tab === 'reservar') buscar();
+    return '';
+  },
+  reservar: (f, hs, c) => { verWhatsapp(false); confirmarReserva(f, hs, c); },
 });
+function verWhatsapp(si) { $('#wa').classList.toggle('oculto', !si); document.body.style.overflow = si ? 'hidden' : ''; if (si) whatsapp.pintar(); }
+function ladoWhatsapp(l) { $('#wa').dataset.lado = l; $$('#wa [data-lado-wa]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.ladoWa === l)); whatsapp.pintar(); }
+$('#abrir-wa').onclick = () => verWhatsapp(true);
+$('#wa-cerrar').onclick = () => verWhatsapp(false);
+$$('#wa [data-lado-wa]').forEach((b) => (b.onclick = () => ladoWhatsapp(b.dataset.ladoWa)));
+
 
 // ---------------------------------------------------------------- entrada
-const acceso = crearAcceso({ $, esc, alEntrar: (quien) => {
-  if (quien.cel !== yo.cel) { cambiarA(quien); asistente.reiniciar(); }   // otra persona: nunca ve lo del anterior
-  $('#v-entrar').classList.add('oculto'); $('#v-app').classList.remove('oculto'); refrescar(); buscar(); } });
+const entrar = (quien) => {
+  if (quien.cel !== yo.cel) { cambiarA(quien); whatsapp.reiniciar(); }   // otra persona: nunca ve lo del anterior
+  $('#v-entrar').classList.add('oculto'); $('#v-app').classList.remove('oculto'); refrescar(); buscar(); };
+const acceso = crearAcceso({ $, esc, alEntrar: entrar });
 $('#salir').onclick = () => { $('#v-app').classList.add('oculto'); $('#v-entrar').classList.remove('oculto'); acceso.mostrar(); };
 
 const [c, p] = await Promise.all([sb.from('config').select('clave, valor'), sb.from('precios').select('modalidad, franja, valor, vigente_desde')]);
@@ -600,3 +616,5 @@ for (const q of [{ cel: '1155550001', nombre: 'Laura Gómez', nueva: false }, { 
 otros.set(yo.cel, { ...st }); yo.cel = null;
 busq.fecha = (() => { let f = sumarDias(hoyAR(), 1); if (diaSemana(f) === 7) f = sumarDias(f, 1); return f; })();
 pintarFiltros();
+// Enlace directo a la demo de WhatsApp (?demo&wa): entra como Laura
+if (new URLSearchParams(location.search).has('wa')) { entrar({ cel: '1155550001', nombre: 'Laura Gómez', nueva: false }); verWhatsapp(true); }
