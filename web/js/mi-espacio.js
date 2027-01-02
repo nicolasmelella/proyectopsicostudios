@@ -103,6 +103,14 @@ function toast(t) { let el = $('.toast'); if (!el) { el = document.createElement
 // ---------------------------------------------------------------- encabezado y próxima reserva
 function pintarCabecera() {
   $('#hola').textContent = `Hola ${yo.nombre.split(' ')[0]}`;
+  $('#por-unir').innerHTML = yo.porUnir ? `<p class="nota alerta">Ese celular ya figura en Psico Studios. Estamos confirmando que sos vos para mostrarte tus reservas anteriores. Mientras tanto, ya podés reservar.</p>
+    <div class="ac-mail" style="margin:0 0 14px"><small>Demo: lo que harían ustedes desde el panel</small><br><button class="lnk" id="unir">Confirmar que es la misma persona</button></div>` : '';
+  $('#unir')?.addEventListener('click', () => {
+    const hechas = st.reservas, fijo = st.fijo, avisos = st.avisos, tab = st.tab;   // lo que hizo mientras esperaba no se pierde
+    Object.assign(yo, { porUnir: null }, acceso.unir(yo.porUnir)); datosIniciales(); st.tab = tab;
+    hechas.forEach((r) => agregar({ ...r, id: ++st.ultimoId })); st.fijo ||= fijo; st.avisos.push(...avisos.map((a) => ({ ...a, id: ++st.ultimoId })));
+    toast('Listo: ya ve sus reservas anteriores.'); refrescar(); buscar();
+  });
   $('#saldo-cab').textContent = st.saldo ? `Saldo a favor ${pesos(st.saldo)}` : 'Sin saldo a favor';
   const p = agenda().find((r) => !r.noVoy);
   $('#proxima').innerHTML = p ? `<div class="tarjeta proxima tipo-${p.tipo || 'flotante'}"><img src="${foto(p.cons)}" alt="">
@@ -469,7 +477,7 @@ const asistente = crearAsistenteEspacio({
 
 // ---------------------------------------------------------------- entrada
 const acceso = crearAcceso({ $, esc, alEntrar: (quien) => {
-  if (quien.cel !== yo.cel) { Object.assign(yo, quien); datosIniciales(); asistente.reiniciar(); }   // otra persona: nunca ve lo del anterior
+  if (quien.cel !== yo.cel) { Object.assign(yo, { porUnir: null }, quien); datosIniciales(); asistente.reiniciar(); }   // otra persona: nunca ve lo del anterior
   $('#v-entrar').classList.add('oculto'); $('#v-app').classList.remove('oculto'); refrescar(); buscar(); } });
 $('#salir').onclick = () => { $('#v-app').classList.add('oculto'); $('#v-entrar').classList.remove('oculto'); acceso.mostrar(); };
 

@@ -84,10 +84,11 @@ entiende con reglas, no con IA.
 - Con menos de 48 horas ya no se cambia y la hora **se paga igual**.
 - Supuestos de la demo, a confirmar: cuenta el mes en que se hace el cambio; si el horario nuevo cuesta más, paga la
   diferencia; si cuesta menos, le queda a favor; una semana de un fijo todavía no se mueve desde ahí.
-- **Ingreso:** celular y clave. La primera vez pone nombre, apellido y celular, confirma con un código por WhatsApp (dura 10
-  minutos) y elige su clave; si la olvida, la recupera igual. Si el celular ya estaba cargado con ese nombre, ve sus reservas;
-  si estaba con otro nombre, lo resuelve el equipo; si no estaba, es una cuenta nueva y arranca vacía. No tiene acceso al
-  panel del equipo. Necesita la línea de WhatsApp conectada.
+- **Ingreso:** con Google u Outlook (Microsoft), o con celular y clave. No tiene acceso al panel del equipo.
+  - **Google u Outlook:** la primera vez pone nombre y celular. No necesita código ni la línea de WhatsApp. Si ese celular ya
+    es de un profesional cargado, entra con la cuenta vacía hasta que el equipo confirma que es la misma persona.
+  - **Celular y clave:** confirma con un código por WhatsApp (dura 10 minutos) y elige su clave; si la olvida, la recupera
+    igual. Si el celular estaba cargado con ese nombre, ve sus reservas; con otro nombre, lo resuelve el equipo.
 - **Ya cargados sin celular:** en el sistema real, una cuenta nueva con el nombre de alguien ya cargado la tiene que unir el equipo.
 - **Quién confirma:** la reserva flotante es directa, también para alguien nuevo. El horario fijo es un pedido: lo confirma el
   equipo y recién después se paga el primer mes. (La web pública hoy es distinta: el fijo se activa al pagarlo.)

@@ -60,6 +60,8 @@
     .clave { position: relative; } .clave input { padding-right: 84px; }
     .clave button { position: absolute; right: 6px; top: 6px; bottom: 6px; border: 0; background: none; color: var(--azul); font-weight: 700; padding: 0 10px; cursor: pointer; }
     .ac-links { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+    .ac-social { display: grid; gap: 10px; margin-top: 16px; } .ac-social .btn { white-space: normal; padding-inline: 12px; } .ac-social { grid-template-columns: minmax(0, 1fr); } .ac-social [data-social] { background: #fff; border-color: #c9cedb; color: var(--texto); }
+    .ac-o { display: flex; align-items: center; gap: 10px; margin: 16px 0 -6px; color: var(--gris); font-size: .9rem; } .ac-o::before, .ac-o::after { content: ""; flex: 1; height: 1px; background: var(--linea); }
     .ac-mail { background: #fff7d6; color: #5c4600; border-radius: 12px; padding: 10px 12px; margin-top: 12px; }
 
     /* encabezado */
@@ -178,7 +180,7 @@
       <div class="der"><span class="saldo" id="saldo-cab"></span><button class="btn btn-borde btn-chico" id="salir">Salir</button></div>
     </div></header>
     <main class="ancho" style="padding-bottom:70px">
-      <div class="hola"><h1 id="hola"></h1><div id="proxima"></div><div id="aviso-libre"></div></div>
+      <div class="hola"><h1 id="hola"></h1><div id="por-unir"></div><div id="proxima"></div><div id="aviso-libre"></div></div>
       <nav class="tabs" role="tablist" aria-label="Secciones">
         <button role="tab" data-tab="reservar" aria-selected="true">Reservar</button>
         <button role="tab" data-tab="reservas" aria-selected="false">Mis reservas</button>

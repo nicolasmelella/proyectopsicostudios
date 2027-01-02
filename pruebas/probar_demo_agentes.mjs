@@ -115,6 +115,14 @@ cta.pedirCodigo('1141234567'); reloj += 11 * 60000; assert.match(cta.cambiarClav
 for (let i = 0; i < 5; i++) cta.entrar('1141234567', 'mal');
 assert.match(cta.entrar('1141234567', 'nueva1234'), /Demasiados/);
 cta.pedirCodigo('1141234567'); assert.equal(cta.cambiarClave('1141234567', '123456', 'nueva1234'), ''); assert.equal(cta.entrar('1141234567', 'nueva1234'), '');
+// Google u Outlook: con el celular de otro entra a una cuenta vacía; solo el equipo la une
+assert.equal(cta.datosSocial('google:1'), null);
+cta.crearSocial('google:1', 'Ana Núñez', '11 4123-4567');
+assert.deepEqual(cta.datosSocial('google:1'), { cel: 'google:1', nombre: 'Ana Núñez', nueva: true, porUnir: 'google:1' });
+cta.crearSocial('google:1', 'Otra Vez', '1100000000'); assert.equal(cta.datosSocial('google:1').nombre, 'Ana Núñez');
+assert.deepEqual(cta.unir('google:1'), cta.datosDe('1141234567')); assert.equal(cta.unir('google:1'), null);
+cta.crearSocial('outlook:2', 'Leo Sosa', '11 7777-8888'); assert.equal(cta.datosSocial('outlook:2').porUnir, null); assert.equal(cta.unir('outlook:2'), null);
+assert.equal(cta.pedirCodigo('1177778888'), null);   // un celular sin verificar no queda tomado: su dueño puede registrarlo
 for (const c of ['11 4123-4567', '011 15 4123 4567', '11 15 4123 4567', '+54 9 11 4123 4567', '5491141234567']) assert.equal(celular(c), '1141234567', c);
 assert.equal(celular('0221 15 555 6666'), '2215556666');
 assert.equal(cta.pedirCodigo('1141234567', 'nuñez ana'), '123456');      // sin acentos, sin segundo nombre, al revés
