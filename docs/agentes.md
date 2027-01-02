@@ -84,9 +84,12 @@ entiende con reglas, no con IA.
 - Con menos de 48 horas ya no se cambia y la hora **se paga igual**.
 - Supuestos de la demo, a confirmar: cuenta el mes en que se hace el cambio; si el horario nuevo cuesta más, paga la
   diferencia; si cuesta menos, le queda a favor; una semana de un fijo todavía no se mueve desde ahí.
-- **Ingreso:** celular y clave. La primera vez se identifica con nombre, apellido y celular, y crea la clave con un código por
-  WhatsApp (dura 10 minutos); si la olvida, la recupera igual. Nombre y celular solos no alcanzan para entrar. Solo entra
-  quien ya está cargado como profesional, y no tiene acceso al panel del equipo. Necesita la línea de WhatsApp conectada.
+- **Ingreso:** celular y clave. La primera vez pone nombre, apellido y celular, confirma con un código por WhatsApp (dura 10
+  minutos) y elige su clave; si la olvida, la recupera igual. Si el celular ya estaba cargado con ese nombre, ve sus reservas;
+  si estaba con otro nombre, lo resuelve el equipo; si no estaba, es una cuenta nueva y arranca vacía. No tiene acceso al
+  panel del equipo. Necesita la línea de WhatsApp conectada.
+- **Ya cargados sin celular:** en el sistema real, una cuenta nueva con el nombre de alguien ya cargado la tiene que unir el equipo.
+- **Color:** azul es fijo y rosa es flotante, en todas las listas.
 - **Arranque interno:** la página no tiene ningún link desde la web pública. Primero la usa y la prueba el equipo.
 - Cancelar es aparte y no cambió: más de 72 horas, saldo a favor por dos meses; menos, sin reintegro.
 

@@ -25,7 +25,7 @@ export function mismoNombre(a, b) {
 export function crearCuentas({ cuentas, ahora = () => Date.now(), codigoNuevo = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)), alGuardar = () => {} }) {
   const pedidos = new Map(), fallos = new Map();
   return {
-    nombreDe: (m) => cuentas.get(celular(m))?.nombre,
+    datosDe: (m) => ({ cel: celular(m), nombre: cuentas.get(celular(m))?.nombre, nueva: !!cuentas.get(celular(m))?.nueva }),
     entrar(m, clave) {
       m = celular(m);
       const f = fallos.get(m);
@@ -34,12 +34,13 @@ export function crearCuentas({ cuentas, ahora = () => Date.now(), codigoNuevo = 
       fallos.set(m, { n: (f && ahora() < f.hasta ? f.n : 0) + 1, hasta: ahora() + 15 * 60000 });
       return 'El celular o la clave no coinciden.';   // no dice cuál de los dos está mal
     },
-    // El código sale solo si los datos coinciden; la pantalla dice lo mismo en los dos casos
+    // Para recuperar la clave, el código sale solo si el celular ya tiene cuenta. Con nombre (primera vez) sale siempre:
+    // demuestra que el celular es suyo, y recién ahí se sabe si ya estaba cargado o si es alguien nuevo.
     pedirCodigo(m, nombre) {
       m = celular(m);
-      if (!cuentas.has(m) || (nombre !== undefined && !mismoNombre(nombre, cuentas.get(m).nombre))) return null;
+      if (!cuentas.has(m) && nombre === undefined) return null;
       const codigo = codigoNuevo();
-      pedidos.set(m, { codigo, vence: ahora() + MINUTOS_CODIGO * 60000, n: 0 });
+      pedidos.set(m, { codigo, nombre, vence: ahora() + MINUTOS_CODIGO * 60000, n: 0 });
       return codigo;
     },
     cambiarClave(m, codigo, clave) {
@@ -48,7 +49,11 @@ export function crearCuentas({ cuentas, ahora = () => Date.now(), codigoNuevo = 
       const p = pedidos.get(m);
       if (!p || ahora() > p.vence || p.n >= INTENTOS) return 'Ese código no sirve o ya venció. Pedí uno nuevo.';
       if (p.codigo !== String(codigo).replace(/\D/g, '')) { p.n++; return 'Ese código no sirve o ya venció. Pedí uno nuevo.'; }
-      pedidos.delete(m); fallos.delete(m); cuentas.set(m, { ...cuentas.get(m), clave }); alGuardar(cuentas);
+      pedidos.delete(m);
+      const c = cuentas.get(m);
+      // El celular es suyo pero estaba cargado con otro nombre: no ve datos de otra persona, lo resuelve el equipo
+      if (c && p.nombre !== undefined && !mismoNombre(p.nombre, c.nombre)) return 'Ese celular ya está registrado con otro nombre. Escribinos y lo revisamos.';
+      fallos.delete(m); cuentas.set(m, c ? { ...c, clave } : { nombre: String(p.nombre).trim(), clave, nueva: true }); alGuardar(cuentas);
       return '';
     },
   };
@@ -82,14 +87,14 @@ export function crearAcceso({ $, esc, alEntrar }) {
         ${campoClave('e-clave', 'Clave', 'current-password', inicial)}
         <p id="ac-error" class="nota no oculto" role="alert"></p>
         <button class="btn btn-azul btn-bloque">Entrar</button></form>
-      <div class="ac-links"><button type="button" class="lnk" id="ac-olvide">Olvidé mi clave</button><button type="button" class="lnk" id="ac-primera">Es mi primera vez</button></div>`;
+      <div class="ac-links"><button type="button" class="lnk" id="ac-olvide">Olvidé mi clave</button><button type="button" class="lnk" id="ac-primera">Soy nuevo: crear mi cuenta</button></div>`;
     conectarVer();
     $('#f-entrar').onsubmit = (e) => { e.preventDefault(); cel = $('#e-cel').value; const no = cuentas.entrar(cel, $('#e-clave').value); if (no) return error(no); listo(); };
     $('#ac-olvide').onclick = () => { cel = $('#e-cel').value; nombre = undefined; if (completo(cel)) codigo(); else pedirDatos(false); };
     $('#ac-primera').onclick = () => { cel = ''; nombre = ''; pedirDatos(true); };
   }
   function pedirDatos(primera) {
-    caja.innerHTML = `<form id="f-datos"><h2>${primera ? 'Creá tu clave' : 'Recuperá tu clave'}</h2><p class="suave">${primera ? 'Usá los mismos datos que le diste a Psico Studios.' : 'Te mandamos un código por WhatsApp.'}</p>
+    caja.innerHTML = `<form id="f-datos"><h2>${primera ? 'Creá tu cuenta' : 'Recuperá tu clave'}</h2><p class="suave">${primera ? 'Te mandamos un código por WhatsApp para confirmar que el celular es tuyo. Si ya alquilaste con nosotros, usá el mismo número y vas a ver tus reservas.' : 'Te mandamos un código por WhatsApp.'}</p>
       ${primera ? `<label for="r-nombre">Nombre y apellido</label><input id="r-nombre" autocomplete="name" required value="${esc(nombre || '')}">` : ''}${campoCel('r-cel')}
       <p id="ac-error" class="nota no oculto" role="alert"></p>
       <button class="btn btn-azul btn-bloque">Mandame el código</button></form><div class="ac-links"><button type="button" class="lnk" id="ac-volver">Volver</button></div>`;
@@ -104,20 +109,22 @@ export function crearAcceso({ $, esc, alEntrar }) {
   }
   function codigo() {
     const primera = nombre !== undefined, c = cuentas.pedirCodigo(cel, nombre);
-    caja.innerHTML = `<form id="f-codigo"><h2>${primera ? 'Creá tu clave' : 'Poné una clave nueva'}</h2>
-      <p class="suave">Si tus datos están registrados, te llega un código por WhatsApp al <strong>${esc(cel)}</strong>. Dura ${MINUTOS_CODIGO} minutos.</p>
-      <div class="ac-mail"><small>Demo: el WhatsApp que le llegaría</small>${c ? `<br>Tu código de Psico Studios es <strong>${c}</strong> <button type="button" class="lnk" id="ac-usar">Usarlo</button>` : '<br>Ninguno: esos datos no coinciden con un profesional cargado. La persona no se entera, por seguridad.'}</div>
+    caja.innerHTML = `<form id="f-codigo"><h2>${primera ? 'Confirmá tu celular' : 'Poné una clave nueva'}</h2>
+      <p class="suave">${primera ? 'Te mandamos' : 'Si ese celular tiene cuenta, te llega'} un código por WhatsApp al <strong>${esc(cel)}</strong>. Dura ${MINUTOS_CODIGO} minutos.</p>
+      <div class="ac-mail"><small>Demo: el WhatsApp que le llegaría</small>${c ? `<br>Tu código de Psico Studios es <strong>${c}</strong> <button type="button" class="lnk" id="ac-usar">Usarlo</button>` : '<br>Ninguno: ese celular todavía no tiene cuenta.'}</div>
       <label for="r-codigo">Código</label><input id="r-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
-      ${campoClave('r-clave', `Clave nueva (${MIN_CLAVE} caracteres o más)`, 'new-password')}
+      ${campoClave('r-clave', `${primera ? 'Elegí tu clave' : 'Clave nueva'} (${MIN_CLAVE} caracteres o más)`, 'new-password')}
       <p id="ac-error" class="nota no oculto" role="alert"></p>
-      <button class="btn btn-azul btn-bloque">Guardar y entrar</button></form>
+      <button class="btn btn-azul btn-bloque">${primera ? 'Crear mi cuenta' : 'Guardar y entrar'}</button></form>
+      ${primera ? '' : '<p class="suave" style="margin:14px 0 0">¿Todavía no tenés cuenta? <button type="button" class="lnk" id="ac-nueva">Creala acá</button></p>'}
       <div class="ac-links"><button type="button" class="lnk" id="ac-otro">Mandame otro código</button><button type="button" class="lnk" id="ac-volver">Volver</button></div>`;
     conectarVer();
     $('#ac-usar')?.addEventListener('click', () => { $('#r-codigo').value = c; $('#r-clave').focus(); });
     $('#f-codigo').onsubmit = (e) => { e.preventDefault(); const no = cuentas.cambiarClave(cel, $('#r-codigo').value, $('#r-clave').value); if (no) return error(no); guardadas = [1]; listo(); };
-    $('#ac-otro').onclick = codigo; $('#ac-volver').onclick = ingreso; $('#r-codigo').focus();
+    $('#ac-otro').onclick = codigo; $('#ac-volver').onclick = ingreso;
+    $('#ac-nueva')?.addEventListener('click', () => { nombre = ''; pedirDatos(true); });
   }
-  function listo() { caja.innerHTML = ''; alEntrar(cuentas.nombreDe(cel)); }
+  function listo() { caja.innerHTML = ''; alEntrar(cuentas.datosDe(cel)); }
   ingreso();
   return { mostrar: ingreso };
 }

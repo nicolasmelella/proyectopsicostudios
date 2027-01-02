@@ -118,5 +118,12 @@ cta.pedirCodigo('1141234567'); assert.equal(cta.cambiarClave('1141234567', '1234
 for (const c of ['11 4123-4567', '011 15 4123 4567', '11 15 4123 4567', '+54 9 11 4123 4567', '5491141234567']) assert.equal(celular(c), '1141234567', c);
 assert.equal(celular('0221 15 555 6666'), '2215556666');
 assert.equal(cta.pedirCodigo('1141234567', 'nuñez ana'), '123456');      // sin acentos, sin segundo nombre, al revés
-for (const n of ['Ana', 'Ana Paz', '', 'Beto Paz']) assert.equal(cta.pedirCodigo('1141234567', n), null, n); // nombre y celular tienen que ser de la misma persona
+// Cargado con otro nombre: aun con el código, no entra a la cuenta de otra persona ni le cambia la clave
+cta.pedirCodigo('1141234567', 'Beto Paz'); assert.match(cta.cambiarClave('1141234567', '123456', 'intruso123'), /otro nombre/);
+assert.equal(cta.entrar('1141234567', 'nueva1234'), ''); assert.notEqual(cta.entrar('1141234567', 'intruso123'), '');
+// Ya cargado sin clave: la crea y queda con sus datos. Alguien nuevo: se crea la cuenta recién con el código bien puesto.
+cta.pedirCodigo('2215556666', 'beto paz'); assert.equal(cta.cambiarClave('2215556666', '123456', 'beto12345'), ''); assert.equal(cta.datosDe('2215556666').nueva, false);
+cta.pedirCodigo('1133334444', 'Nora Gil'); assert.match(cta.cambiarClave('1133334444', '999999', 'nora12345'), /no sirve/); assert.notEqual(cta.entrar('1133334444', 'nora12345'), '');
+assert.equal(cta.cambiarClave('1133334444', '123456', 'nora12345'), ''); assert.equal(cta.entrar('1133334444', 'nora12345'), '');
+assert.deepEqual(cta.datosDe('11 3333-4444'), { cel: '1133334444', nombre: 'Nora Gil', nueva: true });
 console.log('Listo: quién pagó, costos y precio, mover horas y control de WhatsApp');

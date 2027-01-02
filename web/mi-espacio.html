@@ -42,6 +42,13 @@
     .tarjeta { background: #fff; border: 1px solid var(--linea); border-radius: 18px; padding: 18px; }
     .suave { color: var(--gris); }
 
+ /* fijo y flotante: cada uno con su color */
+    .tipo { display: inline-block; border-radius: 999px; padding: 3px 11px; font: 800 .74rem var(--f-tit); vertical-align: 1px; }
+    .tipo.fijo { background: var(--azul); color: #fff; } .tipo.flotante { background: #f3b6d2; color: #4d1233; }
+    .tipo-fijo { border-left: 6px solid var(--azul) !important; } .tipo-flotante { border-left: 6px solid #e88ab6 !important; }
+    .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .modos p { margin: 8px 0 12px; }
+    .leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; font-size: .95rem; }
+
     /* entrada */
     .entrar { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: linear-gradient(160deg, var(--azul), #2a3f86); }
     .entrar .tarjeta { max-width: 420px; width: 100%; text-align: center; padding: 30px 26px; }
@@ -134,11 +141,11 @@
     .demo-barra button { margin-left: 8px; }
 
     @media (max-width: 860px) {
-      .filtros { grid-template-columns: 1fr 1fr; } .filtros .btn { grid-column: 1 / -1; }
+      .filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filtros .btn { grid-column: 1 / -1; }
       .grilla { grid-template-columns: 1fr 1fr; }
     }
     @media (max-width: 560px) {
-      .grilla { grid-template-columns: 1fr; }
+      .grilla, .modos { grid-template-columns: 1fr; }
       .proxima { flex-wrap: wrap; }
       .proxima img { width: 84px; height: 64px; }
       .proxima .btn { width: 100%; }

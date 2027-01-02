@@ -92,8 +92,8 @@ export function crearAsistenteEspacio(d) {
     decirYo(texto);
     const e = entenderPedido(texto, { hoy: hoyAR() });
     if (/\b(mis reservas|cuando (es|son|tengo)|que tengo)\b/.test(normal(texto)) && e.intencion !== 'mover') {
-      p = null; const rs = d.proximas();
-      return decir(rs.length ? `Tus próximas reservas:<br>${rs.map((r) => `• ${esc(turno(r))} · ${esc(d.nombreC(r.cons))}`).join('<br>')}` : 'No tenés reservas próximas.');
+      p = null; const rs = d.agenda();
+      return decir(rs.length ? `Tus próximas reservas:<br>${rs.map((r) => `• ${esc(turno(r))} · ${esc(d.nombreC(r.cons))} ${d.pillTipo(r)}`).join('<br>')}` : 'No tenés reservas próximas.');
     }
     // Respuesta a una pregunta del asistente ("el viernes", "a la tarde"): completa el pedido que estaba en curso
     const sigue = p && (!e.intencion || e.intencion === p.intencion) && (p.intencion === 'reservar' || (p.res && !Object.keys(e.origen).some((k) => k === 'hora')));
@@ -151,5 +151,5 @@ export function crearAsistenteEspacio(d) {
   }
 
   $('#as-form').onsubmit = (e) => { e.preventDefault(); const t = $('#as-texto').value.trim(); if (!t) return; $('#as-texto').value = ''; recibir(t); };
-  return { pintar };
+  return { reiniciar() { chat.length = 0; p = null; }, pintar };
 }
