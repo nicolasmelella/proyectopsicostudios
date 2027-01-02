@@ -69,7 +69,6 @@
     .cab .ancho { display: flex; align-items: center; gap: 14px; min-height: 62px; }
     .cab img { height: 36px; width: auto; }
     .cab .der { margin-left: auto; display: flex; gap: 10px; align-items: center; }
-    .saldo { background: rgba(255,255,255,.14); border-radius: 999px; padding: 6px 12px; font: 700 .85rem var(--f-tit); }
     .cab .btn-borde { background: transparent; color: #fff; border-color: rgba(255,255,255,.5); }
     .hola { padding: 26px 0 8px; }
     .hola h1 { font-size: 1.7rem; }
@@ -154,7 +153,6 @@
       .proxima { flex-wrap: wrap; }
       .proxima img { width: 84px; height: 64px; }
       .proxima .btn { width: 100%; }
-      .cab .saldo { font-size: .78rem; padding: 4px 10px; }
       .hola h1 { font-size: 1.4rem; }
       .tabs { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; }
       .numeros { gap: 6px; } .numeros > div { padding: 8px; } .numeros b { font-size: .95rem; }
@@ -180,7 +178,7 @@
     <header class="cab"><div class="ancho">
       <a href="./?demo"><img src="img/logo-crema.png" alt="Psico Studios" width="65" height="36"></a>
       <strong>Mi espacio</strong>
-      <div class="der"><span class="saldo" id="saldo-cab"></span><button class="btn btn-borde btn-chico" id="salir">Salir</button></div>
+      <div class="der"><button class="btn btn-borde btn-chico" id="salir">Salir</button></div>
     </div></header>
     <main class="ancho" style="padding-bottom:70px">
       <div class="hola"><h1 id="hola"></h1><div id="por-unir"></div><div id="proxima"></div><div id="aviso-libre"></div></div>
