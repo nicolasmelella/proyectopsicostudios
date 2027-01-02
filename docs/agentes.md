@@ -32,8 +32,8 @@ en la demo: Pendientes → Controles.
 
 ## Supervisor de horas (antes "Control de WhatsApp")
 
-Solo supervisa. Avisa arriba de la Agenda y en Pendientes → Controles, y además por mail (Nico y Bianca)
-y en el grupo de WhatsApp del equipo. Entiende también horarios fijos.
+Solo supervisa. Avisa arriba de la Agenda y en Pendientes → Controles, y además por mail y por WhatsApp a Nico y
+a Bianca, a cada uno por separado. Entiende también horarios fijos.
 
 **Objetivo:** que lo acordado por WhatsApp esté bien cargado y que no se pise ninguna hora.
 
@@ -52,8 +52,8 @@ plata haya entrado lo mira una persona.
 La IA solo lee la charla; la comparación la hace el sistema (`web/js/control-whatsapp.js`). Como puede leer mal, cada
 aviso muestra la charla y se puede descartar. Hoy es una demo con charlas inventadas y no aparece en el panel real.
 
-**Ojo con el grupo:** según Meta, mandar a grupos por la vía oficial pide una cuenta de empresa oficial (OBA) y no funciona con
-números que usan la app WhatsApp Business. Si no se puede, el mismo aviso va por chat a cada uno.
+**Por qué no a un grupo:** según Meta, mandar a grupos por la vía oficial pide una cuenta de empresa oficial (OBA) y no funciona con
+números que usan la app WhatsApp Business. Por eso el aviso va a cada uno.
 
 **Falta para hacerlo de verdad:** conectar WhatsApp, guardar las charlas con acceso solo del equipo, y avisarles a los
 profesionales que esa línea se revisa.

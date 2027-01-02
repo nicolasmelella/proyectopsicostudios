@@ -4,7 +4,7 @@
 // Los datos se guardan en este navegador, así la web y el panel comparten las reservas.
 // Si la copia privada del simulador trae datos del Excel, se guardan aparte de los de prueba
 // (cada versión de los datos del Excel se guarda aparte, así una lectura nueva no queda tapada por pruebas viejas)
-const CLAVE_GUARDADO = globalThis.PSICO_EXCEL ? 'psicostudios-demo-excel-' + (globalThis.PSICO_EXCEL.version || 'v1') : 'psicostudios-demo-v7';
+const CLAVE_GUARDADO = globalThis.PSICO_EXCEL ? 'psicostudios-demo-excel-' + (globalThis.PSICO_EXCEL.version || 'v1') : 'psicostudios-demo-v8';
 import { hoyAR, horaAR, sumarDias, diaSemana } from './comun.js';
 
 export function crearClienteDemo() {
@@ -212,7 +212,7 @@ export function crearClienteDemo() {
 
   // Lo acordado por WhatsApp (inventado), para el "Supervisor de horas": en el real lo arma un agente leyendo las charlas
   db.acuerdos_whatsapp = [];
-  db.supervisor_avisa = [{ id: 1, grupo: 'Equipo Psico Studios', mails: 'nico@ejemplo.com, bianca@ejemplo.com' }];
+  db.supervisor_avisa = [{ id: 1, telefonos: 'Nico 11 5555-0201, Bianca 11 5555-0202', mails: 'nico@ejemplo.com, bianca@ejemplo.com' }];
   if (!EXCEL) {
     const habil = (n) => { let d = sumarDias(hoy, n); while (diaSemana(d) === 7) d = sumarDias(d, 1); return d; };
     // primer hueco del día a partir de esa hora; "margen" son las horas que tienen que quedar libres

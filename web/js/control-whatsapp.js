@@ -1,5 +1,5 @@
 // "Supervisor de horas" (DEMO), arriba de la Agenda y en Pendientes → Controles. Mira que lo pedido y pagado por WhatsApp
-// esté en la agenda y que no se pise. Solo avisa: en la hoja, por mail y en el grupo de WhatsApp del equipo. No agenda ni reserva lugares.
+// esté en la agenda y que no se pise. Solo avisa: en la hoja, por mail y por WhatsApp a cada uno del equipo. No agenda ni reserva lugares.
 // A los profesionales los atiende una persona: esto no les escribe.
 // En el sistema real, un agente lee las charlas y arma cada acuerdo; la comparación la hace este código, sin IA.
 
@@ -50,7 +50,7 @@ function revisarDias({ acuerdos, cargados, consultorios, hoy }) {
   });
 }
 
-// El mensaje corto que llega al grupo del equipo. x: un resultado de revisarAcuerdos; cuando y lugar, ya escritos
+// El mensaje corto que le llega por WhatsApp a cada uno del equipo. x: un resultado de revisarAcuerdos; cuando y lugar, ya escritos
 export function avisoCorto(x, cuando, lugar) {
   const q = `${x.nombre}, ${cuando}${lugar ? `, ${lugar}` : ''}`;
   return { pisa: `⚠️ Ojo, esta hora se está pisando: ${q}. ${!x.turno ? 'No queda ningún consultorio libre.' : x.prometido ? `También mandó el comprobante ${x.turno.nombre}.` : `Ya la tiene ${x.turno.nombre}.`}`,
@@ -137,15 +137,15 @@ export function crearControlWhatsapp({ $, $$, esc, rangos, fechaLarga, diaSemana
     const a = data[0];
     $('#cw-quienes').innerHTML = `<div class="seccion-titulo"><h2>A quién le avisa</h2><button type="button" class="btn btn-borde btn-chico" id="cw-ver">Ver cómo llega</button></div>
       <form class="item" id="cw-form"><p class="suave chico" style="margin-top:0">Apenas aparece algo para resolver. Dejá vacío lo que no quieras usar.</p>
-        <div class="campo"><label for="cw-grupo">Grupo de WhatsApp</label><input id="cw-grupo" value="${esc(a.grupo || '')}" placeholder="Nombre del grupo"></div>
+        <div class="campo"><label for="cw-tels">WhatsApp</label><input id="cw-tels" value="${esc(a.telefonos || '')}" placeholder="Ej: Nico 11 1234-5678"><div class="ayuda">Le llega a cada uno por separado. Si son varios, separados con coma.</div></div>
         <div class="campo"><label for="cw-mails">Mails</label><input id="cw-mails" type="email" multiple value="${esc(a.mails || '')}"><div class="ayuda">Si son varios, separados con coma.</div></div>
         <button class="btn btn-acento btn-chico">Guardar</button></form>`;
-    $('#cw-form').onsubmit = async (e) => { e.preventDefault(); const { error: er } = await sb.from('supervisor_avisa').update({ grupo: $('#cw-grupo').value.trim() || null, mails: $('#cw-mails').value.trim() || null }).eq('id', a.id); er ? errorEn(null, er) : toast('Guardado'); };
+    $('#cw-form').onsubmit = async (e) => { e.preventDefault(); const { error: er } = await sb.from('supervisor_avisa').update({ telefonos: $('#cw-tels').value.trim() || null, mails: $('#cw-mails').value.trim() || null }).eq('id', a.id); er ? errorEn(null, er) : toast('Guardado'); };
     $('#cw-ver').onclick = comoLlega;
   }
   async function comoLlega() {
     const l = await avisos(), corto = (x) => avisoCorto(x, x.cuando.charAt(0).toLowerCase() + x.cuando.slice(1), x.consultorio_id ? nombreC(x.consultorio_id) : ''), cara = l[0];
-    abrirModal(`<h2 id="modal-titulo">Cómo llega el aviso</h2>${!cara ? '<p>Ahora no hay nada para avisar.</p>' : `<h3>En el grupo de WhatsApp</h3><div class="cw-charla"><p class="eq">${esc(corto(cara))}</p></div>
+    abrirModal(`<h2 id="modal-titulo">Cómo llega el aviso</h2>${!cara ? '<p>Ahora no hay nada para avisar.</p>' : `<h3>Por WhatsApp, a cada uno</h3><div class="cw-charla"><p class="eq">${esc(corto(cara))}</p></div>
       <h3 style="margin-top:1em">Por mail</h3><div class="item"><p style="margin:0"><strong>Supervisor de horas: ${l.length} para resolver</strong></p><ul>${l.map((x) => `<li style="margin:.5em 0">${esc(corto(x).replace('⚠️ Ojo, ', '').replace(/^./, (c) => c.toUpperCase()))}</li>`).join('')}</ul></div>`}
       <p class="suave chico">Es una demo: no se manda nada.</p>`);
   }
