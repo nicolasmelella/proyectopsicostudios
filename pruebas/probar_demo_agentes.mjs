@@ -1,9 +1,11 @@
 // Quién pagó, costos y precio, y el asistente que mueve horas: las cuentas y cómo entiende los pedidos.
 import assert from 'node:assert/strict';
 import { calcularCostos, precioNuevo, compararGastos } from '../web/js/costos.js';
-import { agruparPagos } from '../web/js/quien-pago.js';
+import { revisarSemana } from '../web/js/control-semanal.js';
+import { agruparPagos, compensarFijos } from '../web/js/quien-pago.js';
 import { entenderPedido, buscarOrigen, fechaDestino } from '../web/js/mi-asistente.js';
-import { sumarDias } from '../web/js/comun.js';
+import { revisarAcuerdos } from '../web/js/control-whatsapp.js';
+import { sumarDias, diaSemana } from '../web/js/comun.js';
 
 // ---- costos
 let r = calcularCostos({ gastos: 900000, horas: 200, facturado: 1800000, ganancia: 1100000, capacidad: 2000 });
@@ -34,6 +36,22 @@ assert.deepEqual(d.deben.map((g) => [g.nombre, g.falta, g.vencido]), [['Ana', 11
 assert.deepEqual(d.pagaron.map((g) => [g.nombre, g.pagado]), [['Beto', 280]]);
 assert.equal(d.cobrado, 320); assert.equal(d.falta, 410); assert.equal(d.vencido, 60);
 
+// Pagó de más en un fijo: cubre el otro suyo, no el de otra persona
+assert.deepEqual([...compensarFijos([{ id: 1, profesional_id: 1 }, { id: 2, profesional_id: 1 }, { id: 3, profesional_id: 2 }],
+  [{ fijo_id: 1, debe: 100, pagado: 130 }, { fijo_id: 2, debe: 50, pagado: 0 }, { fijo_id: 3, debe: 50, pagado: 0 }])], [[1, 0], [2, 20], [3, 50]]);
+
+// ---- control semanal: semana del lunes 11 al domingo 17/1, mirada el 18/1
+const sem = (extra) => revisarSemana({ desde: '2027-01-11', hasta: '2027-01-17', hoy: '2027-01-18', diaSemana, sumarDias, excepciones: [], fijos: [], pagos: [], reservas: [], cuentas: new Map(), ...extra });
+const res = (id, p, fecha, estado = 'confirmada') => ({ id, ...prof(p, `P${p}`), fecha, horas: [9], precio_total: 100, estado });
+let w = sem({ reservas: [res(1, 1, '2027-01-11'), res(2, 1, '2027-01-12'), res(3, 2, '2027-01-13'), res(4, 3, '2027-01-14', 'cancelada'), res(5, 3, '2027-01-08'), res(6, 3, '2027-01-18')],
+  pagos: [{ reserva_id: 1, monto: 60 }, { reserva_id: 3, monto: 100 }] });
+assert.deepEqual([w.usados, w.pagos, w.alarmas.map((g) => [g.id, g.falta]), w.antes.map((g) => [g.id, g.falta])], [3, 1, [[1, 140]], [[3, 100]]]);
+// Fijo sin pagar: alarma solo si ya pasó el día límite, y el mes se cuenta una vez
+const fijoL = { id: 7, ...prof(4, 'P4'), dia_semana: 1, horas: [9], desde: '2026-12-01' }, ct = new Map([['2027-01', [{ fijo_id: 7, debe: 400, pagado: 100 }]]]);
+w = sem({ fijos: [fijoL], cuentas: ct }); assert.deepEqual([w.usados, w.aTiempo, w.alarmas.map((g) => g.falta)], [1, 0, [300]]);
+w = sem({ fijos: [{ ...fijoL, pagar_hasta: '2027-01-20' }], cuentas: ct }); assert.deepEqual([w.usados, w.aTiempo, w.alarmas.length], [1, 1, 0]);
+w = sem({ fijos: [fijoL], cuentas: ct, excepciones: [{ fijo_id: 7, fecha: '2027-01-11' }] }); assert.equal(w.usados, 0);
+
 // ---- entender el pedido (sábado 2/1/2027)
 const hoy = '2027-01-02', e = (t) => entenderPedido(t, { hoy });
 const mis = [{ id: 1, fecha: '2027-01-07', horas: [17, 18] }, { id: 2, fecha: '2027-01-08', horas: [9] }];
@@ -57,4 +75,25 @@ assert.equal(e('hola').intencion, null);
 assert.equal(e('mover al 31/2').destino.fecha, undefined);
 // El día siguiente a un sábado es lunes: los domingos está cerrado
 assert.equal(fechaDestino({ siguiente: true }, { hoy, desde: '2027-01-09' }), '2027-01-11');
-console.log('Listo: quién pagó, costos y precio, y mover horas');
+
+// ---- control de WhatsApp: lo acordado por chat contra lo cargado
+const T = (profesional_id, fecha, horas, consultorio_id) => ({ profesional_id, nombre: `P${profesional_id}`, fecha, horas, consultorio_id });
+const A = (id, x, tipo = 'reserva', antes) => ({ id, tipo, antes, ...x });
+const ver = (acuerdos, cargados) => revisarAcuerdos({ acuerdos, cargados, consultorios: [1, 2], hoy }).map((y) => y.estado);
+const F = '2027-01-08', G = '2027-01-09';
+assert.deepEqual(ver([A(1, T(1, F, [9], 1))], [T(1, F, [9, 10], 1)]), ['ok']);
+assert.deepEqual(ver([A(1, T(1, F, [9], null))], [T(1, F, [9], 2)]), ['ok']);                      // sin consultorio pedido
+assert.deepEqual(ver([A(1, T(1, F, [9], 1))], []), ['falta']);
+assert.deepEqual(ver([A(1, T(1, F, [9], 1))], [T(2, F, [8, 9], 1)]), ['pisa']);
+assert.deepEqual(ver([A(1, T(1, F, [9], 1))], [T(2, F, [10], 1), T(2, F, [9], 2), T(2, G, [9], 1)]), ['falta']); // otra hora, otro lugar, otro día
+assert.deepEqual(ver([A(1, T(1, F, [9], null))], [T(2, F, [9], 1), T(3, F, [9], 2)]), ['pisa']);    // no queda ninguno
+assert.deepEqual(ver([A(1, T(1, F, [10], 1))], [T(1, F, [9], 1)]), ['distinta']);
+assert.deepEqual(ver([A(1, T(1, F, [9], 1))], [T(1, F, [9], 2)]), ['distinta']);
+assert.deepEqual(ver([A(1, T(1, F, [9, 10], 1))], [T(1, F, [9], 1)]), ['distinta']);               // falta una hora
+assert.deepEqual(ver([A(1, T(1, F, [9], 1)), A(2, T(2, F, [9], 1))], []), ['pisa', 'pisa']);        // prometida dos veces
+assert.deepEqual(ver([A(1, T(1, F, [9], 1), 'cancela')], [T(1, F, [9], 1)]), ['sigue']);
+assert.deepEqual(ver([A(1, T(1, F, [9], 1), 'cancela')], [T(2, F, [9], 1)]), ['ok']);
+assert.deepEqual(ver([A(1, T(1, G, [15], 1), 'mueve', { fecha: F, horas: [9] })], [T(1, G, [15], 1), T(1, F, [9], 1)]), ['sigue']);
+assert.deepEqual(ver([A(1, T(1, G, [15], 1), 'mueve', { fecha: F, horas: [9] })], [T(1, G, [15], 1)]), ['ok']);
+assert.deepEqual(ver([A(1, T(1, '2027-01-01', [9], 1))], []), []);                                  // ya pasó
+console.log('Listo: quién pagó, costos y precio, mover horas y control de WhatsApp');

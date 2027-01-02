@@ -4,7 +4,7 @@
 // Los datos se guardan en este navegador, así la web y el panel comparten las reservas.
 // Si la copia privada del simulador trae datos del Excel, se guardan aparte de los de prueba
 // (cada versión de los datos del Excel se guarda aparte, así una lectura nueva no queda tapada por pruebas viejas)
-const CLAVE_GUARDADO = globalThis.PSICO_EXCEL ? 'psicostudios-demo-excel-' + (globalThis.PSICO_EXCEL.version || 'v1') : 'psicostudios-demo-v2';
+const CLAVE_GUARDADO = globalThis.PSICO_EXCEL ? 'psicostudios-demo-excel-' + (globalThis.PSICO_EXCEL.version || 'v1') : 'psicostudios-demo-v4';
 import { hoyAR, horaAR, sumarDias, diaSemana } from './comun.js';
 
 export function crearClienteDemo() {
@@ -153,6 +153,11 @@ export function crearClienteDemo() {
       }
       i++;
     }
+    // La última semana completa: un turno usado sin pagar y otro pago a medias, para el control semanal
+    const lun = sumarDias(hoy, -(diaSemana(hoy) - 1) - 7), deLaSemana = db.reservas.filter((r) => r.fecha >= lun && r.fecha <= sumarDias(lun, 6));
+    const uno = deLaSemana[0], dos = deLaSemana.find((r) => r.profesional_id !== uno?.profesional_id);
+    if (uno) db.pagos = db.pagos.filter((p) => p.reserva_id !== uno.id);
+    if (dos) db.pagos.filter((p) => p.reserva_id === dos.id).forEach((p) => { p.monto = Math.round(p.monto / 2); });
     const gasto = (m, concepto, importe) => db.gastos.push({ id: nuevoId(), fecha: sumarDias(m, 9) > hoy ? hoy : sumarDias(m, 9), concepto, importe, pagado_por: i++ % 2 ? 'Silvia' : 'Nico', nota: null, anulado: false });
     [['Expensas', 290000, 325000], ['Limpieza', 210000, 210000], ['Gastos MKT', 150000, 150000], ['AySA', 76000, 84000], ['Edesur', 58000, 69000], ['ABL', 30000, 31500], ['Cable', 25000, 27000], ['Art. de limpieza y generales', 22000, 24500], ['Metrogas', 15000, 14000]]
       .forEach(([c, antes, despues]) => { gasto(mes2, c, antes); gasto(mes1, c, despues); });
@@ -193,6 +198,29 @@ export function crearClienteDemo() {
       b.horas.forEach((h) => db.ocupaciones.set(key(b.cons, b.fecha, h), { bloqueo_id: bl.id }));
     }
     EXCEL.notas.forEach((n) => db.notas_semana.push({ id: nuevoId(), semana: n.semana, texto: n.texto, autor: null, autor_nombre: 'Excel', creado_en: ahoraISO() }));
+  }
+
+  // Lo acordado por WhatsApp (inventado), para "Control de WhatsApp": en el real lo arma un agente leyendo las charlas
+  db.acuerdos_whatsapp = [];
+  if (!EXCEL) {
+    const habil = (n) => { let d = sumarDias(hoy, n); while (diaSemana(d) === 7) d = sumarDias(d, 1); return d; };
+    // primer hueco del día a partir de esa hora; "margen" son las horas que tienen que quedar libres
+    const hueco = (f, desde, margen) => { for (let h = desde; h + margen <= 21; h++) for (const c of [1, 2, 3, 4, 5]) if (libre(c, f, Array.from({ length: margen }, (_, i) => h + i))) return [c, h]; return [1, desde]; };
+    const acordar = (profesional_id, tipo, fecha, horas, consultorio_id, charla, antes) => db.acuerdos_whatsapp.push({ id: nuevoId(), profesional_id, nombre: db.profesionales.find((p) => p.id === profesional_id).nombre,
+      tipo, fecha, horas, consultorio_id, antes: antes || null, charla, visto: false });
+    const dia = (f) => ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][diaSemana(f)];
+    const ajena = db.reservas.find((r) => r.fecha > hoy && r.profesional_id !== 10);
+    acordar(10, 'reserva', ajena.fecha, ajena.horas.slice(0, 1), ajena.consultorio_id, [['cliente', `Hola! ¿Tenés el ${ajena.consultorio_id} libre el ${dia(ajena.fecha)} a las ${ajena.horas[0]}?`], ['equipo', 'Sí, te lo dejo reservado.'], ['cliente', 'Genial, gracias!']]);
+    const fa = habil(3), [ca, ha] = hueco(fa, 14, 2);
+    acordar(5, 'reserva', fa, [ha, ha + 1], ca, [['cliente', `Necesito dos horas el ${dia(fa)}, desde las ${ha}.`], ['equipo', `Dale, te queda el consultorio ${ca} de ${ha} a ${ha + 2}.`], ['cliente', 'Perfecto, confirmado.']]);
+    const fb = habil(4), [cb, hb] = hueco(fb, 16, 2);
+    agregarReserva(11, cb, fb, [hb], 'confirmada', precioHora('suelta', hb, fb));
+    acordar(11, 'reserva', fb, [hb + 1], cb, [['cliente', `¿Puede ser el ${dia(fb)} a las ${hb}?`], ['equipo', 'Sí, lo cargo.'], ['cliente', `Perdón, mejor a las ${hb + 1}.`], ['equipo', 'Listo, sin problema.']]);
+    const fc = habil(6), [cc, hc] = hueco(fc, 12, 1);
+    agregarReserva(12, cc, fc, [hc], 'confirmada', precioHora('suelta', hc, fc));
+    acordar(12, 'cancela', fc, [hc], cc, [['cliente', `Hola, el ${dia(fc)} a las ${hc} no voy a poder ir.`], ['equipo', 'Gracias por avisar, lo doy de baja.']]);
+    db.reservas.filter((r) => r.fecha > hoy && ![5, 10, 11, 12].includes(r.profesional_id) && r.id !== ajena.id).slice(0, 3).forEach((r) => acordar(r.profesional_id, 'reserva', r.fecha, r.horas, r.consultorio_id,
+      [['cliente', `¿Me reservás el ${dia(r.fecha)} a las ${r.horas[0]}?`], ['equipo', 'Listo, ya está.']]));
   }
 
   // ---- datos guardados en este navegador (si hay) ----

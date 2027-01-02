@@ -1,13 +1,13 @@
 # Agentes de IA para el panel (plan)
 
-> Estado: **idea anotada, nada construido.** Falta confirmar el alcance antes de programar.
+> Estado: **ningún agente construido.** Hay una demo en pantalla de cobros, costos, mover una hora y control de WhatsApp.
 
 ## Orden
 
 1. **Cobros** (el primero)
 2. Analista del negocio: informe de los lunes
 3. Renovación de fijos: el 20 de cada mes
-4. Atención al profesional: cuando haya WhatsApp conectado
+4. Control de WhatsApp: cuando haya WhatsApp conectado. A los profesionales los atiende una persona
 
 ## Agente de cobros
 
@@ -23,6 +23,31 @@
 - el mensaje de WhatsApp listo para cada deudor. Una persona lo aprueba y lo envía.
 
 **No hace solo:** registrar pagos, liberar o cancelar horarios, ni escribirle a un profesional.
+
+## Control semanal de pagos
+
+**Una vez por semana** revisa los turnos que ya se usaron y levanta una alarma por cada profesional que no pagó, con lo que
+arrastra de las semanas anteriores. Un fijo entra recién cuando pasó su día límite de pago. Es una cuenta, no usa IA. Está
+en la demo: Pendientes → Controles.
+
+## Control de WhatsApp (fiscalizador)
+
+**Objetivo:** que lo acordado por WhatsApp esté bien cargado y que no se pise ninguna hora.
+
+**Una vez por día** lee las charlas de la línea de alquileres, arma lo que se acordó y lo compara con el sistema. Avisa en
+el panel (Pendientes → Controles) cuando una hora prometida:
+
+- se pisa con la de otra persona, o se le prometió a dos;
+- no está cargada, o está cargada en otra hora o consultorio;
+- se canceló o se movió y sigue ocupando el lugar.
+
+**No hace solo:** responder mensajes, cargar, mover ni cancelar reservas. Los pagos se controlan en "Quién pagó".
+
+La IA solo lee la charla; la comparación la hace el sistema (`web/js/control-whatsapp.js`). Como puede leer mal, cada
+aviso muestra la charla y se puede descartar. Hoy es una demo con charlas inventadas y no aparece en el panel real.
+
+**Falta para hacerlo de verdad:** conectar WhatsApp, guardar las charlas con acceso solo del equipo, y avisarles a los
+profesionales que esa línea se revisa.
 
 ## Agente de renovación de fijos
 

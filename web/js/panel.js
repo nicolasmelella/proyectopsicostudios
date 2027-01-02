@@ -7,6 +7,8 @@ import { crearAsistente } from './asistente.js';
 import { crearInicio } from './inicio.js';
 import { crearCargaEscribiendo } from './cargar-escribiendo.js';
 import { crearCostos } from './costos.js';
+import { crearControlWhatsapp } from './control-whatsapp.js';
+import { crearControlSemanal } from './control-semanal.js';
 import { crearQuienPago } from './quien-pago.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -26,7 +28,7 @@ const lunesDe = (f) => (diaSemana(f) === 7 ? sumarDias(f, 1) : sumarDias(f, 1 - 
 // Pestaña "Asistente" (asistente.js). Se crea al final, cuando ya están todas las funciones.
 let asistente = { pintar() {}, badge() {} };
 let inicio = { pintar() {} };
-let costos = { pintar() {} }, quienPago = { pintar() {} };
+let controlWa = { pintar() {} }, controlSemana = { pintar() {} }, costos = { pintar() {} }, quienPago = { pintar() {} };
 
 const st = {
   fecha: hoyAR(),
@@ -296,7 +298,8 @@ $('#btn-letra').onclick = () => {
 
 // ================================================================ pestañas
 // 6 secciones; algunas tienen solapas (cada solapa es una vista de las de siempre)
-const GRUPOS = { inicio: ['inicio', 'numeros'], pendientes: ['pendientes'], agenda: ['semana', 'agenda'], cobros: ['quien-pago', 'caja', 'fijos', 'costos'],
+const GRUPOS = { inicio: ['inicio', 'numeros'], pendientes: esDemo() ? ['pendientes', 'controles'] : ['pendientes'],   // los controles, solo en la demo
+                 agenda: ['semana', 'agenda'], cobros: ['quien-pago', 'caja', 'fijos', 'costos'],
                  profesionales: ['profesionales'], ajustes: ['ajustes', 'asistente', 'equipo'] };
 const grupoDe = (tab) => Object.keys(GRUPOS).find((g) => GRUPOS[g].includes(tab)) || 'inicio';
 const ultimaVista = {};
@@ -308,7 +311,7 @@ function irA(tab) {
   $$('[data-de]').forEach((n) => n.classList.toggle('oculto', n.dataset.de !== g));
   $$('.subtabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
   $$('[data-vista]').forEach((s) => s.classList.toggle('oculto', s.dataset.vista !== tab));
-  ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, numeros: pintarNumeros, caja: pintarCaja, 'quien-pago': () => quienPago.pintar(), costos: () => costos.pintar(), agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
+  ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, numeros: pintarNumeros, caja: pintarCaja, 'quien-pago': () => quienPago.pintar(), costos: () => costos.pintar(), controles: () => { controlSemana.pintar(); controlWa.pintar(); }, agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
 }
 $$('.tabs button').forEach((b) => (b.onclick = () => irA(ultimaVista[b.dataset.grupo] || GRUPOS[b.dataset.grupo][0])));
 $$('.subtabs button').forEach((b) => (b.onclick = () => irA(b.dataset.tab)));
@@ -328,6 +331,9 @@ async function actualizarBadge() {
     sb.from('pagos_a_revisar').select('id').eq('resuelto', false),
     sb.from('comprobantes').select('id').eq('estado', 'pendiente'),
   ]);
+  if (esDemo()) Promise.all([controlSemana.contar(), controlWa.contar()]).then(([x, y]) => {
+    const k = $('#badge-controles'); k.textContent = x + y; k.classList.toggle('oculto', !(x + y));
+  }).catch(() => {});
   const n = (a.data?.length || 0) + (m.data?.length || 0) + (c.data?.length || 0);
   const b = $('#badge-pend');
   b.textContent = n;
@@ -2401,6 +2407,11 @@ setInterval(() => { if (!$('#app').classList.contains('oculto') && $('#modal').c
 
 asistente = crearAsistente({ sb, st, llamar, toast, errorEn, errorDeFuncion, preguntar });
 inicio = crearInicio({ sb, $, $$, irA, errorEn });
+if (!esDemo()) $('.subtabs[data-de="pendientes"]').remove();
+controlWa = crearControlWhatsapp({ $, $$, esc, rangos, fechaLarga, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, irA,
+  abrirReserva: modalNuevaReserva, verDia: (f) => { st.fecha = f; irA('agenda'); } });
+controlSemana = crearControlSemanal({ $, $$, esc, pesos, rangos, fechaLarga, fechaCorta, DIAS, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, leerTodo,
+  cobrarReserva: detalleReserva, verFijo: (id) => detalleFijo(id, null, false) });
 costos = crearCostos({ $, esc, pesos, sb, st, hoyAR, sumarDias, diaSemana, errorEn, irA, demo: esDemo() });
 quienPago = crearQuienPago({ $, $$, esc, pesos, rangos, fechaCorta, DIAS, DIAS_CORTOS, sb, st, hoyAR, sumarDias, errorEn, leerTodo, waLink, primerNombre,
   cobrarReserva: detalleReserva, cobrarFijos: modalCobroFijos });

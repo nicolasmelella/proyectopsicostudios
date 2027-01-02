@@ -1,6 +1,17 @@
 // Panel → Cobros → "Quién pagó": fijos y reservas por horas del mes en una sola lista.
 // Una transferencia figura paga recién cuando el equipo registra el pago.
 
+// Cuánto falta por cada fijo. Si pagó de más en uno (registró todo junto), lo que sobra cubre sus otros fijos.
+export function compensarFijos(fijos, cuentas) {
+  const de = new Map(fijos.map((f) => [f.id, f.profesional_id])), sobra = new Map(), falta = new Map();
+  for (const c of cuentas) if (de.has(c.fijo_id)) sobra.set(de.get(c.fijo_id), (sobra.get(de.get(c.fijo_id)) || 0) + Math.max(0, c.pagado - c.debe));
+  for (const c of cuentas) if (de.has(c.fijo_id)) {
+    const p = de.get(c.fijo_id), f = Math.max(0, c.debe - c.pagado), usa = Math.min(f, sobra.get(p));
+    sobra.set(p, sobra.get(p) - usa); falta.set(c.fijo_id, f - usa);
+  }
+  return falta;
+}
+
 // reservas y fijos traen { profesionales: { nombre, whatsapp } }; cuentas = fijos_del_mes; avisos = ids de reservas con "Ya transferí"
 export function agruparPagos({ reservas, fijos, cuentas, pagos, hoy, periodo, limiteFijo = 10, diasAntes = 1, restar, avisos = new Set() }) {
   const grupos = new Map();
@@ -10,17 +21,17 @@ export function agruparPagos({ reservas, fijos, cuentas, pagos, hoy, periodo, li
   };
   const pagado = new Map();
   for (const p of pagos) if (!p.anulado && p.reserva_id) pagado.set(p.reserva_id, (pagado.get(p.reserva_id) || 0) + p.monto);
-  const sumar = (x, it) => { const falta = Math.max(0, it.debe - it.pagado); de(x).items.push({ ...it, falta, vencido: falta > 0 && it.limite < hoy }); };
+  const sumar = (x, it) => { const falta = it.falta ?? Math.max(0, it.debe - it.pagado); de(x).items.push({ ...it, falta, vencido: falta > 0 && it.limite < hoy }); };
   for (const r of reservas) {
     if (r.origen === 'excel' || !['pendiente', 'confirmada'].includes(r.estado)) continue;
     sumar(r, { tipo: 'reserva', id: r.id, fecha: r.fecha, horas: r.horas, consultorio: r.consultorios?.nombre, debe: r.precio_total, pagado: pagado.get(r.id) || 0,
       limite: restar(r.fecha, diasAntes), aviso: avisos.has(r.id) });
   }
-  const cuenta = new Map(cuentas.map((c) => [c.fijo_id, c]));
+  const cuenta = new Map(cuentas.map((c) => [c.fijo_id, c])), faltaFijo = compensarFijos(fijos, cuentas);
   for (const f of fijos) {
     const c = cuenta.get(f.id);
     if (!c || (!c.debe && !c.pagado)) continue;
-    sumar(f, { tipo: 'fijo', id: f.id, dia: f.dia_semana, horas: f.horas, consultorio: f.consultorios?.nombre, debe: c.debe, pagado: c.pagado,
+    sumar(f, { tipo: 'fijo', id: f.id, dia: f.dia_semana, horas: f.horas, consultorio: f.consultorios?.nombre, debe: c.debe, pagado: c.pagado, falta: faltaFijo.get(f.id),
       limite: f.pagar_hasta || `${periodo}-${String(limiteFijo).padStart(2, '0')}` });
   }
   const lista = [...grupos.values()].map((g) => {
