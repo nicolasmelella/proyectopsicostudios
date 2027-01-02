@@ -23,7 +23,7 @@ export function crearClienteDemo() {
       ['mercadopago_activo', 'si'], ['meses_reserva_maximo', '2'], ['max_dias_por_pedido', '8'], ['min_horas_fijo_manana', '1'], ['min_horas_fijo_tarde', '2'], ['horas_espera_comprobante', '12'], ['avisos_email_activo', 'si'], ['avisos_whatsapp_activo', 'no'], ['email_equipo', 'consultoriospsicostudios@gmail.com'], ['max_comprobantes_por_pedido', '5'], ['quienes_cobran', 'Silvia,Nico'], ['niveles_volumen', '[{"n":"Base","min":0,"pct":0},{"n":"Frecuente","min":8,"pct":5},{"n":"Destacado","min":20,"pct":10}]'],
       ['asistente_activo', 'si'], ['asistente_solo_prueba', 'si'], ['asistente_nombre', 'Sofía'], ['asistente_minutos_pausa', '60'],
       ['asistente_horas_charla', '24'], ['asistente_recordar_sena', 'no'], ['asistente_minutos_recordatorio', '60'], ['asistente_esfuerzo', 'medium'],
-      ['asistente_seguimiento', 'no'], ['asistente_horas_seguimiento', '3'], ['asistente_transcribir_audios', 'si'], ['asistente_toma_reservas', 'no'], ['asistente_modelo', 'intermedio'], ['minutos_aviso_transferencia', '60'], ['objetivo_mensual', '600000'],
+      ['asistente_seguimiento', 'no'], ['asistente_horas_seguimiento', '3'], ['asistente_transcribir_audios', 'si'], ['asistente_toma_reservas', 'no'], ['asistente_modelo', 'intermedio'], ['minutos_aviso_transferencia', '60'], ['objetivo_mensual', '1500000'],
     ].map(([clave, valor]) => ({ clave, valor, descripcion: '' })),
     consultorios: [1, 2, 3, 4, 5, 6].map((id) => ({
       id, nombre: id === 6 ? 'Salón' : `Consultorio ${id}`, orden: id, activo: true, online: true,
@@ -153,6 +153,16 @@ export function crearClienteDemo() {
       }
       i++;
     }
+    // Dos que venían todas las semanas y hace más de un mes que no: para "Dejaron de venir"
+    [[13, 'Paula Benítez', 12], [14, 'Andrés Molina', 16]].forEach(([id, nombre, h]) => {
+      db.profesionales.push({ id, nombre, whatsapp: `11555500${id + 10}`, profesion: 'Psicólogo/a', origen: 'Web', email: null, notas: null });
+      for (let s = 9; s >= 5; s--) {
+        let d = sumarDias(hoy, -7 * s); if (diaSemana(d) === 7) d = sumarDias(d, -1);
+        if (d < mes2 || !libre(6, d, [h, h + 1])) continue;
+        const r = agregarReserva(id, 6, d, [h, h + 1], 'confirmada', 0);
+        Object.assign(r, { origen: 'panel', creado_en: `${sumarDias(d, -5)}T15:00:00Z` }); pagar({ reserva_id: r.id }, r.precio_total, sumarDias(d, -1));
+      }
+    });
     // La última semana completa: un turno usado sin pagar y otro pago a medias, para el control semanal
     const lun = sumarDias(hoy, -(diaSemana(hoy) - 1) - 7), deLaSemana = db.reservas.filter((r) => r.fecha >= lun && r.fecha <= sumarDias(lun, 6));
     const uno = deLaSemana[0], dos = deLaSemana.find((r) => r.profesional_id !== uno?.profesional_id);

@@ -68,6 +68,7 @@
     .cab { background: var(--azul); color: #fff; }
     .cab .ancho { display: flex; align-items: center; gap: 14px; min-height: 62px; }
     .cab img { height: 36px; width: auto; }
+    @media (max-width: 480px) { .cab strong { display: none; } }
     .cab .der { margin-left: auto; display: flex; gap: 10px; align-items: center; }
     .cab .btn-borde { background: transparent; color: #fff; border-color: rgba(255,255,255,.5); }
     .hola { padding: 26px 0 8px; }
@@ -142,6 +143,11 @@
     .resumen { border: 1px solid var(--linea); border-radius: 14px; padding: 10px 14px; margin: 12px 0; }
     .resumen div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
     .resumen .tot { border-top: 1px solid var(--linea); margin-top: 6px; padding-top: 8px; font: 800 1.05rem var(--f-tit); }
+    .repaso { display: flex; gap: 14px; align-items: center; } .repaso img { width: 112px; height: 92px; object-fit: cover; border-radius: 12px; }
+    .repaso div { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; } .repaso strong { font: 700 1.05rem var(--f-tit); } .repaso .rp-dia { margin-top: 4px; } .repaso em { font-style: normal; color: var(--ambar); } .repaso div > span:last-child { color: var(--gris); }
+    .cambio { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .cambio > div { border: 1px solid var(--linea); border-radius: 12px; padding: 10px 12px; color: var(--gris); font-size: .97rem; } .cambio .nuevo { border-color: var(--azul); color: var(--texto); } .cambio small { display: block; font-weight: 700; }
+    .ayuda details { border-bottom: 1px solid var(--linea); } .ayuda summary { cursor: pointer; padding: 13px 0; font-weight: 600; } .ayuda p { margin: 0 0 10px; } .ayuda details .btn { margin-bottom: 14px; }
+    .btn-wa { background: #1f7a4d; color: #fff; }
     .nota { border-radius: 12px; padding: 10px 12px; margin: 10px 0; font-size: .95rem; }
     .nota.ok { background: var(--verde-f); color: #14361f; } .nota.alerta { background: var(--ambar-f); color: #5c3b00; } .nota.no { background: var(--rojo-f); color: #7a1d16; }
     .opciones { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
@@ -191,7 +197,7 @@
     <header class="cab"><div class="ancho">
       <a href="./?demo"><img src="img/logo-crema.png" alt="Psico Studios" width="65" height="36"></a>
       <strong>Mi espacio</strong>
-      <div class="der"><button class="btn btn-borde btn-chico" id="salir">Salir</button></div>
+      <div class="der"><button class="btn btn-rosa btn-chico" id="ayuda">Necesito ayuda</button><button class="btn btn-borde btn-chico" id="salir">Salir</button></div>
     </div></header>
     <main class="ancho" style="padding-bottom:70px">
       <div class="hola"><h1 id="hola"></h1><div id="por-unir"></div><div id="proxima"></div><div id="aviso-libre"></div>

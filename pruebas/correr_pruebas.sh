@@ -45,3 +45,4 @@ node --experimental-strip-types --no-warnings pruebas/probar_asistente.mjs
 node --experimental-strip-types --no-warnings pruebas/probar_bianki.mjs
 node --experimental-strip-types --no-warnings pruebas/probar_cargar_ia.mjs
 node --experimental-strip-types --no-warnings pruebas/probar_demo_agentes.mjs
+node pruebas/probar_tablero.mjs
