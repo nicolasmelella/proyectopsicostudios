@@ -4,7 +4,7 @@
 // Los datos se guardan en este navegador, así la web y el panel comparten las reservas.
 // Si la copia privada del simulador trae datos del Excel, se guardan aparte de los de prueba
 // (cada versión de los datos del Excel se guarda aparte, así una lectura nueva no queda tapada por pruebas viejas)
-const CLAVE_GUARDADO = globalThis.PSICO_EXCEL ? 'psicostudios-demo-excel-' + (globalThis.PSICO_EXCEL.version || 'v1') : 'psicostudios-demo-v1';
+const CLAVE_GUARDADO = globalThis.PSICO_EXCEL ? 'psicostudios-demo-excel-' + (globalThis.PSICO_EXCEL.version || 'v1') : 'psicostudios-demo-v2';
 import { hoyAR, horaAR, sumarDias, diaSemana } from './comun.js';
 
 export function crearClienteDemo() {
@@ -120,6 +120,43 @@ export function crearClienteDemo() {
   db.pagos_a_revisar.push({ id: nuevoId(), reserva_id: null, mp_payment_id: '123456789', monto: 4250, resuelto: false, creado_en: ahoraISO(-90),
     motivo: 'Pagó después del vencimiento y el horario ya no está libre' });
   db.pagos.push({ id: nuevoId(), reserva_id: null, fijo_id: f1.id, periodo: hoy.slice(0, 7), monto: 106600, medio: 'efectivo', pagado_en: hoy, anulado: false, creado_en: ahoraISO(-600) });
+
+  // Dos meses de historia y el mes en curso, con gastos: para "Quién pagó" y "Costos y precio" (todo inventado)
+  {
+    const nombres = ['Camila Torres', 'Julián Paz', 'Renata Sosa', 'Bruno Ledesma', 'Inés Quiroga', 'Tomás Arce', 'Valentina Ríos', 'Nicolás Vera'];
+    nombres.forEach((nombre, i) => db.profesionales.push({ id: 5 + i, nombre, whatsapp: `11555500${10 + i}`, profesion: 'Psicólogo/a', origen: 'Web', email: null, notas: null }));
+    const mes0 = hoy.slice(0, 8) + '01', mes1 = sumarDias(mes0, -1).slice(0, 8) + '01', mes2 = sumarDias(mes1, -1).slice(0, 8) + '01';
+    const finMes = sumarDias(sumarDias(mes0, 32).slice(0, 8) + '01', -1);
+    const pagar = (x, monto, fecha) => db.pagos.push({ id: nuevoId(), reserva_id: null, fijo_id: null, periodo: null, medio: 'transferencia', recibio: 'Silvia', anulado: false, pagado_en: fecha, creado_en: `${fecha}T15:00:00Z`, ...x, monto });
+    // fijos que ya vienen de antes: uno al día, uno con una parte paga y uno sin pagar
+    [[5, 2, 1, [14, 15], 1], [6, 5, 2, [18, 19], 0.5], [7, 1, 4, [14, 15, 16], 0], [8, 3, 5, [9, 10], 1]].forEach(([prof, cons, dia, horas, parte]) => {
+      let desde = mes2; while (diaSemana(desde) !== dia) desde = sumarDias(desde, 1);
+      const f = { id: nuevoId(), profesional_id: prof, consultorio_id: cons, dia_semana: dia, horas, precio_semanal: horas.reduce((s, h) => s + precioHora('fijo', h, hoy), 0),
+        estado: 'activo', desde, hasta: null, expira_en: null, origen: 'panel' };
+      if (!fechasFijo(f).every((d) => libre(cons, d, horas))) return;
+      db.fijos.push(f); ocuparFijo(f);
+      for (const m of [mes2, mes1, mes0]) {
+        let n = 0; for (let d = m; d.slice(0, 7) === m.slice(0, 7); d = sumarDias(d, 1)) if (d >= desde && diaSemana(d) === dia) n++;
+        const monto = Math.round(f.precio_semanal * n * (m === mes0 ? parte : 1));
+        if (monto) pagar({ fijo_id: f.id, periodo: m.slice(0, 7) }, monto, m);
+      }
+    });
+    let i = 0;
+    for (let d = mes2; d <= finMes; d = sumarDias(d, 1)) {
+      if (diaSemana(d) === 7) continue;
+      for (let k = 0; k < (d < mes0 ? 4 : d < hoy ? 2 : i % 3 ? 0 : 1); k++, i++) {
+        const ini = [9, 11, 15, 18][(i + k) % 4], horas = Array.from({ length: 1 + (i % 3) }, (_, j) => ini + j), cons = 1 + ((i * 2 + k) % 5);
+        if (!libre(cons, d, horas)) continue;
+        const r = agregarReserva(5 + (i % 8), cons, d, horas, 'confirmada', 0);
+        Object.assign(r, { origen: 'panel', creado_en: `${sumarDias(d, -5)}T15:00:00Z` });
+        if (d < mes0 || i % 4) pagar({ reserva_id: r.id }, r.precio_total, d <= hoy ? sumarDias(d, -1) : hoy);
+      }
+      i++;
+    }
+    const gasto = (m, concepto, importe) => db.gastos.push({ id: nuevoId(), fecha: sumarDias(m, 9) > hoy ? hoy : sumarDias(m, 9), concepto, importe, pagado_por: i++ % 2 ? 'Silvia' : 'Nico', nota: null, anulado: false });
+    [['Expensas', 290000, 325000], ['Limpieza', 210000, 210000], ['Gastos MKT', 150000, 150000], ['AySA', 76000, 84000], ['Edesur', 58000, 69000], ['ABL', 30000, 31500], ['Cable', 25000, 27000], ['Art. de limpieza y generales', 22000, 24500], ['Metrogas', 15000, 14000]]
+      .forEach(([c, antes, despues]) => { gasto(mes2, c, antes); gasto(mes1, c, despues); });
+  }
 
   // ---- datos reales del Excel: SOLO en la copia privada del simulador (este repositorio no los tiene) ----
   const EXCEL = globalThis.PSICO_EXCEL;

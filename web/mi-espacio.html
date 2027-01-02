@@ -97,6 +97,15 @@
     .numeros b { display: block; font: 800 1.15rem var(--f-tit); }
     .numeros small { color: var(--gris); }
 
+    /* asistente */
+    .as { max-width: 680px; }
+    .as-chat { display: flex; flex-direction: column; gap: 10px; min-height: 260px; max-height: 58vh; overflow-y: auto; padding: 2px; }
+    .as-m { max-width: 86%; align-self: flex-start; background: var(--fondo); border-radius: 16px 16px 16px 4px; padding: 10px 14px; }
+    .as-m.yo { align-self: flex-end; background: var(--azul); color: #fff; border-radius: 16px 16px 4px 16px; }
+    .as-ops { display: flex; flex-wrap: wrap; gap: 8px; }
+    .as-ops .btn { white-space: normal; text-align: left; }
+    .as-form { display: flex; gap: 8px; margin-top: 14px; }
+    .as-form input { flex: 1; min-width: 0; border: 1px solid var(--linea); border-radius: 999px; padding: 11px 16px; }
     /* ventana */
     .capa { position: fixed; inset: 0; z-index: 60; background: rgba(8,14,30,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
     .hoja { background: #fff; border-radius: 20px; max-width: 520px; width: 100%; max-height: 92vh; overflow: auto; padding: 22px; position: relative; }
@@ -166,6 +175,7 @@
       <nav class="tabs" role="tablist" aria-label="Secciones">
         <button role="tab" data-tab="reservar" aria-selected="true">Reservar</button>
         <button role="tab" data-tab="reservas" aria-selected="false">Mis reservas</button>
+        <button role="tab" data-tab="asistente" aria-selected="false">Mover una hora</button>
         <button role="tab" data-tab="fijo" aria-selected="false">Horario fijo</button>
         <button role="tab" data-tab="avisos" aria-selected="false">Avisos <span class="num oculto" id="n-avisos"></span></button>
       </nav>
@@ -183,6 +193,10 @@
         <div id="resultados"></div>
       </section>
       <section data-vista="reservas" class="oculto"><div id="mis-reservas"></div></section>
+      <section data-vista="asistente" class="oculto"><div class="tarjeta as">
+        <div id="as-chat" class="as-chat" role="log" aria-live="polite"></div>
+        <form id="as-form" class="as-form"><input id="as-texto" maxlength="300" autocomplete="off" aria-label="Escribí qué querés mover o reservar" placeholder="Ej: pasar lo del jueves al viernes a la tarde"><button class="btn btn-azul">Enviar</button></form>
+      </div></section>
       <section data-vista="fijo" class="oculto"><div id="mi-fijo"></div></section>
       <section data-vista="avisos" class="oculto"><div id="mis-avisos"></div></section>
     </main>

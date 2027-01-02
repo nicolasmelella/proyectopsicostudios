@@ -1,11 +1,13 @@
 // Panel del equipo (con login).
 import {
   crearCliente, esc, pesos, hoyAR, sumarDias, diaSemana, fechaLarga, fechaCorta, horaTxt, rangos,
-  faltan, mensajeError, linkWhatsApp, waArgentina, DIAS, DIAS_CORTOS, preguntar,
+  faltan, esDemo, mensajeError, linkWhatsApp, waArgentina, DIAS, DIAS_CORTOS, preguntar,
 } from './comun.js';
 import { crearAsistente } from './asistente.js';
 import { crearInicio } from './inicio.js';
 import { crearCargaEscribiendo } from './cargar-escribiendo.js';
+import { crearCostos } from './costos.js';
+import { crearQuienPago } from './quien-pago.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -24,6 +26,7 @@ const lunesDe = (f) => (diaSemana(f) === 7 ? sumarDias(f, 1) : sumarDias(f, 1 - 
 // Pestaña "Asistente" (asistente.js). Se crea al final, cuando ya están todas las funciones.
 let asistente = { pintar() {}, badge() {} };
 let inicio = { pintar() {} };
+let costos = { pintar() {} }, quienPago = { pintar() {} };
 
 const st = {
   fecha: hoyAR(),
@@ -293,7 +296,7 @@ $('#btn-letra').onclick = () => {
 
 // ================================================================ pestañas
 // 6 secciones; algunas tienen solapas (cada solapa es una vista de las de siempre)
-const GRUPOS = { inicio: ['inicio', 'numeros'], pendientes: ['pendientes'], agenda: ['semana', 'agenda'], cobros: ['caja', 'fijos'],
+const GRUPOS = { inicio: ['inicio', 'numeros'], pendientes: ['pendientes'], agenda: ['semana', 'agenda'], cobros: ['quien-pago', 'caja', 'fijos', 'costos'],
                  profesionales: ['profesionales'], ajustes: ['ajustes', 'asistente', 'equipo'] };
 const grupoDe = (tab) => Object.keys(GRUPOS).find((g) => GRUPOS[g].includes(tab)) || 'inicio';
 const ultimaVista = {};
@@ -305,7 +308,7 @@ function irA(tab) {
   $$('[data-de]').forEach((n) => n.classList.toggle('oculto', n.dataset.de !== g));
   $$('.subtabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
   $$('[data-vista]').forEach((s) => s.classList.toggle('oculto', s.dataset.vista !== tab));
-  ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, numeros: pintarNumeros, caja: pintarCaja, agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
+  ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, numeros: pintarNumeros, caja: pintarCaja, 'quien-pago': () => quienPago.pintar(), costos: () => costos.pintar(), agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
 }
 $$('.tabs button').forEach((b) => (b.onclick = () => irA(ultimaVista[b.dataset.grupo] || GRUPOS[b.dataset.grupo][0])));
 $$('.subtabs button').forEach((b) => (b.onclick = () => irA(b.dataset.tab)));
@@ -2393,10 +2396,14 @@ $('#form-invitar').onsubmit = async (e) => {
 };
 
 // ================================================================ arranque
-setInterval(() => { if (!$('#app').classList.contains('oculto') && $('#modal').classList.contains('oculto')) refrescar(); }, 60000);
+setInterval(() => { if (!$('#app').classList.contains('oculto') && $('#modal').classList.contains('oculto')
+  && !document.activeElement?.closest('#costos, #quien-pago')) refrescar(); }, 60000);   // no pisa lo que están escribiendo ahí
 
 asistente = crearAsistente({ sb, st, llamar, toast, errorEn, errorDeFuncion, preguntar });
 inicio = crearInicio({ sb, $, $$, irA, errorEn });
+costos = crearCostos({ $, esc, pesos, sb, st, hoyAR, sumarDias, diaSemana, errorEn, irA, demo: esDemo() });
+quienPago = crearQuienPago({ $, $$, esc, pesos, rangos, fechaCorta, DIAS, DIAS_CORTOS, sb, st, hoyAR, sumarDias, errorEn, leerTodo, waLink, primerNombre,
+  cobrarReserva: detalleReserva, cobrarFijos: modalCobroFijos });
 
 const { data: { session } } = await sb.auth.getSession();
 if (session && (tipoLink === 'invite' || tipoLink === 'recovery')) mostrarNuevaClave(tipoLink);

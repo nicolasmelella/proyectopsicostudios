@@ -1,0 +1,60 @@
+// Quién pagó, costos y precio, y el asistente que mueve horas: las cuentas y cómo entiende los pedidos.
+import assert from 'node:assert/strict';
+import { calcularCostos, precioNuevo, compararGastos } from '../web/js/costos.js';
+import { agruparPagos } from '../web/js/quien-pago.js';
+import { entenderPedido, buscarOrigen, fechaDestino } from '../web/js/mi-asistente.js';
+import { sumarDias } from '../web/js/comun.js';
+
+// ---- costos
+let r = calcularCostos({ gastos: 900000, horas: 200, facturado: 1800000, ganancia: 1100000, capacidad: 2000 });
+assert.equal(r.minimo, 4500); assert.equal(r.actual, 9000); assert.equal(r.necesario, 10000); assert.equal(r.sugerido, 10000);
+assert.equal(r.queda, 900000); assert.equal(r.horasEquilibrio, 100); assert.equal(r.horasObjetivo, 223); assert.equal(r.ocupacion, 10);
+assert.equal(precioNuevo(8500, r), 9500); // 9444 → siempre hacia arriba
+assert.equal(r.quedaCon(10000, 200), 1100000);
+r = calcularCostos({ gastos: 900000, horas: 200, facturado: 1800000, ganancia: 500000 });
+assert.equal(r.sube, false); assert.equal(r.sugerido, 9000); assert.equal(precioNuevo(8500, r), 8500); // no propone bajar
+r = calcularCostos({ gastos: 800000, extra: 100000, impuestos: 10, horas: 200, facturado: 1800000 });
+assert.equal(r.minimo, 5000); assert.equal(r.queda, 720000);
+r = calcularCostos({ gastos: 1000, horas: 0, facturado: 0 }); assert.equal(r.sugerido, null); assert.equal(r.sube, false);
+assert.deepEqual(compararGastos([{ concepto: 'Luz', importe: 110 }], [{ concepto: 'Luz', importe: 100 }, { concepto: 'Gas', importe: 5 }]),
+  [{ concepto: 'Luz', hoy: 110, antes: 100, cambio: 10 }, { concepto: 'Gas', hoy: 0, antes: 5, cambio: null }]);
+
+// ---- quién pagó
+const prof = (id, nombre) => ({ profesional_id: id, profesionales: { nombre }, consultorios: { nombre: 'C1' } });
+const d = agruparPagos({ hoy: '2027-01-15', periodo: '2027-01', restar: (f, n) => sumarDias(f, -n),
+  reservas: [{ id: 1, ...prof(1, 'Ana'), fecha: '2027-01-10', horas: [9], precio_total: 100, estado: 'confirmada' },
+    { id: 2, ...prof(1, 'Ana'), fecha: '2027-01-20', horas: [9], precio_total: 50, estado: 'pendiente' },
+    { id: 3, ...prof(2, 'Beto'), fecha: '2027-01-12', horas: [9], precio_total: 80, estado: 'confirmada' },
+    { id: 4, ...prof(3, 'Caro'), fecha: '2027-01-12', horas: [9], precio_total: 80, estado: 'cancelada' },
+    { id: 5, ...prof(3, 'Caro'), fecha: '2027-01-12', horas: [9], precio_total: 80, estado: 'confirmada', origen: 'excel' }],
+  pagos: [{ reserva_id: 1, monto: 40 }, { reserva_id: 3, monto: 80 }, { reserva_id: 2, monto: 50, anulado: true }],
+  fijos: [{ id: 9, ...prof(2, 'Beto'), dia_semana: 1, horas: [10] }, { id: 8, ...prof(4, 'Dani'), dia_semana: 1, horas: [10], pagar_hasta: '2027-01-20' }],
+  cuentas: [{ fijo_id: 9, debe: 200, pagado: 200 }, { fijo_id: 8, debe: 300, pagado: 0 }] });
+assert.deepEqual(d.deben.map((g) => [g.nombre, g.falta, g.vencido]), [['Ana', 110, true], ['Dani', 300, false]]);
+assert.deepEqual(d.pagaron.map((g) => [g.nombre, g.pagado]), [['Beto', 280]]);
+assert.equal(d.cobrado, 320); assert.equal(d.falta, 410); assert.equal(d.vencido, 60);
+
+// ---- entender el pedido (sábado 2/1/2027)
+const hoy = '2027-01-02', e = (t) => entenderPedido(t, { hoy });
+const mis = [{ id: 1, fecha: '2027-01-07', horas: [17, 18] }, { id: 2, fecha: '2027-01-08', horas: [9] }];
+const caso = (t, id, fecha, resto) => {
+  const x = e(t); assert.equal(x.intencion, 'mover', t);
+  const o = buscarOrigen(x.origen, mis); assert.deepEqual(o.map((y) => y.id), id, t);
+  assert.equal(fechaDestino(x.destino, { hoy, desde: o[0]?.fecha }), fecha, t);
+  assert.deepEqual({ hora: x.hora, franja: x.franja }, { hora: null, franja: null, ...resto }, t);
+};
+caso('Quiero mover mi reserva de 9 a 10 para el día siguiente a la tarde', [2], '2027-01-09', { franja: 'tarde' });
+caso('mover lo del jueves al viernes a la tarde', [1], '2027-01-08', { franja: 'tarde' });
+caso('El viernes no puedo, pasamelo al lunes a la mañana', [2], '2027-01-04', { franja: 'manana' });
+caso('cambiar el turno del viernes al 12/1 a las 15', [2], '2027-01-12', { hora: 15 });
+caso('cambiar lo del jueves para mañana', [1], '2027-01-03', {});
+caso('pasar la de las 9 para el martes de 4 a 5', [2], '2027-01-05', { hora: 16 });
+caso('quiero mover una hora', [1, 2], null, {});
+let x = e('Necesito 2 horas el martes a la mañana');
+assert.equal(x.intencion, 'reservar'); assert.equal(x.dur, 2); assert.equal(x.franja, 'manana'); assert.equal(fechaDestino(x.destino, { hoy }), '2027-01-05');
+x = e('reservar mañana de 15 a 17'); assert.equal(fechaDestino(x.destino, { hoy }), '2027-01-03'); assert.equal(x.hora, 15); assert.equal(x.dur, 2);
+assert.equal(e('hola').intencion, null);
+assert.equal(e('mover al 31/2').destino.fecha, undefined);
+// El día siguiente a un sábado es lunes: los domingos está cerrado
+assert.equal(fechaDestino({ siguiente: true }, { hoy, desde: '2027-01-09' }), '2027-01-11');
+console.log('Listo: quién pagó, costos y precio, y mover horas');

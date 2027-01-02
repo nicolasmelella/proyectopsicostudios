@@ -1,6 +1,6 @@
 # Agentes de IA para el panel (plan)
 
-> Estado: **idea anotada, nada construido.** Falta que Nicolas confirme el alcance antes de programar.
+> Estado: **idea anotada, nada construido.** Falta confirmar el alcance antes de programar.
 
 ## Orden
 
@@ -13,7 +13,7 @@
 
 **Objetivo:** tener un buen seguimiento de las reservas: quién pagó y quién no.
 
-**Decidido por Nicolas:** el resumen se lee en el **panel** y sigue solo eso, quién pagó y quién no.
+**Decidido:** el resumen se lee en el **panel** y sigue solo eso, quién pagó y quién no.
 
 **Cada mañana** (horario a definir) cruza las reservas con los pagos registrados y arma:
 
@@ -49,6 +49,17 @@ el horario sigue siendo suyo hasta que el equipo decida.
 **Base que ya existe:** `alertas_pago()` calcula lo que falta pagar, los vencidos y los "Ya transferí". Las cuentas
 las hace el sistema y el agente las usa: no calcula deudas por su cuenta. Hoy esa función pide sesión del equipo y
 devuelve el WhatsApp, así que el agente necesita una versión propia, de solo lectura y sin ese dato.
+
+## Mover una hora (lado del profesional)
+
+Hay una demo en "Mi espacio": el profesional escribe qué quiere mover y elige entre los horarios libres. En la demo
+entiende con reglas, no con IA.
+
+- Se puede cambiar **hasta 48 horas antes** del turno, y **hasta dos veces por mes** por profesional.
+- Con menos de 48 horas ya no se cambia y la hora **se paga igual**.
+- Supuestos de la demo, a confirmar: cuenta el mes en que se hace el cambio; si el horario nuevo cuesta más, paga la
+  diferencia; si cuesta menos, le queda a favor; una semana de un fijo todavía no se mueve desde ahí.
+- Cancelar es aparte y no cambió: más de 72 horas, saldo a favor por dos meses; menos, sin reintegro.
 
 ## Falta definir
 
