@@ -145,8 +145,8 @@ export function crearAsistenteEspacio(d) {
     decirYo(`${rangos(o.horas)} en el ${d.nombreC(o.cons)}`);
     const pedido = p;
     if (!pedido.res) { p = null; return d.reservar(fecha, o.horas, o.cons, () => decir(`Listo, reservaste el <strong>${esc(fechaLarga(fecha).toLowerCase())}, ${esc(rangos(o.horas))}</strong> en el ${esc(d.nombreC(o.cons))}.`)); }
-    decir(`Confirmá el cambio:<br>Antes: ${esc(turno(pedido.res))} · ${esc(d.nombreC(pedido.res.cons))}<br>Ahora: <strong>${esc(fechaLarga(fecha).toLowerCase())}, ${esc(rangos(o.horas))} · ${esc(d.nombreC(o.cons))}</strong>${o.dif > 0 ? `<br>Te queda por pagar ${pesos(o.dif)}.` : o.dif < 0 ? `<br>Te quedan ${pesos(-o.dif)} a favor.` : '<br>No pagás nada más.'}`,
-      [{ t: 'Confirmar cambio', fuerte: true, fn: () => { decirYo('Confirmar cambio'); d.mover(pedido.res, fecha, o.horas, o.cons); p = null; decir(`Listo, tu reserva quedó cambiada y el horario anterior quedó libre para otro. ✓<br><small>${esc(d.quedan())}</small>`); } },
+    decir(`Confirmá el cambio:<br>Antes: ${esc(turno(pedido.res))} · ${esc(d.nombreC(pedido.res.cons))}<br>Ahora: <strong>${esc(fechaLarga(fecha).toLowerCase())}, ${esc(rangos(o.horas))} · ${esc(d.nombreC(o.cons))}</strong>${o.dif > 0 ? `<br>Cuesta ${pesos(o.dif)} más: se paga ahora.` : o.dif < 0 ? `<br>Te quedan ${pesos(-o.dif)} a favor.` : '<br>No pagás nada más.'}`,
+      [{ t: 'Confirmar cambio', fuerte: true, fn: () => { decirYo('Confirmar cambio'); p = null; d.mover(pedido.res, fecha, o.horas, o.cons, () => decir(`Listo, tu reserva quedó cambiada y el horario anterior quedó libre para otro. ✓<br><small>${esc(d.quedan())}</small>`)); } },
         { t: 'No, dejala como estaba', fn: () => { decirYo('No, dejala como estaba'); p = null; decir('Perfecto, no cambié nada.'); } }]);
   }
 

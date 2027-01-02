@@ -25,11 +25,24 @@ const proximoDia = (d, desde = sumarDias(hoyAR(), 1)) => { let f = desde; while 
 // ---------------------------------------------------------------- datos de prueba del profesional
 const yo = { cel: null, nombre: '', nueva: false };
 const st = {};
+// Lo de las otras cuentas: cada una guarda lo suyo y sus horarios figuran ocupados para el resto
+const otros = new Map();
+function cambiarA(quien) {
+  if (yo.cel) otros.set(yo.cel, { ...st });
+  Object.assign(yo, { porUnir: null }, quien);
+  const guardado = otros.get(yo.cel); otros.delete(yo.cel);
+  if (guardado) Object.assign(st, guardado, { tab: 'reservar' }); else datosIniciales();
+}
 // Quien recién crea su cuenta arranca sin nada. Laura además tiene un horario fijo, para ver los dos tipos juntos.
 function datosIniciales() {
   Object.assign(st, { saldo: 0, saldoVence: null, reservas: [], fijo: null, avisos: [], ultimoId: 100, tab: 'reservar', libre: null, cambios: [] });
   if (yo.nueva) return;
   const hoy = hoyAR();
+  if (yo.nombre === 'Lucía Fernández') {   // solo flotantes, casi siempre el mismo día: le conviene pasarse a fijo
+    for (let i = 1; i <= 5; i++) agregar({ fecha: sumarDias(proximoDia(6), -7 * i), horas: [18, 19], cons: 2, estado: 'pagada' });
+    agregar({ fecha: proximoDia(6), horas: [18, 19], cons: 2, estado: 'pagada' });
+    return;
+  }
   Object.assign(st, { saldo: 9000, saldoVence: sumarDias(hoy, 40) });
   if (yo.nombre === 'Laura Gómez') {
     const mes = cuentaFijo(2, [10, 11], proximoDia(2, `${hoy.slice(0, 8)}01`)).primerMes;
@@ -40,10 +53,10 @@ function datosIniciales() {
   for (let i = 0; i < 6; i++) agregar({ fecha: sumarDias(j, -7 * i), horas: [17, 18], cons: 3, estado: 'pagada' });
   agregar({ fecha: sumarDias(j, -9), horas: [10], cons: 1, estado: 'pagada' });
   agregar({ fecha: sumarDias(j, -19), horas: [9, 10], cons: 5, estado: 'pagada' });
-  // próximas: el jueves que viene (paga) y una en dos días (sin pagar)
+  // próximas: el jueves que viene (paga) y una en dos días (la cargó el equipo sin pagar: solo el equipo puede hacer eso)
   agregar({ fecha: proximoDia(4), horas: [17, 18], cons: 3, estado: 'pagada' });
   let d2 = sumarDias(hoy, 2); if (diaSemana(d2) === 7) d2 = sumarDias(d2, 1);
-  agregar({ fecha: d2, horas: [15], cons: 2, estado: 'pendiente' });
+  agregar({ fecha: d2, horas: [15], cons: 2, estado: 'sinpagar' });
   // una paga para mañana: ya no se puede cambiar (menos de 48 h)
   let d1 = sumarDias(hoy, 1); if (diaSemana(d1) === 7) d1 = sumarDias(d1, 1);
   agregar({ fecha: d1, horas: [8], cons: 4, estado: 'pagada' });
@@ -81,10 +94,34 @@ async function asegurar(desde, hasta) {
   for (let f = desde; f <= hasta; f = sumarDias(f, 1)) { cargado.add(f); libres.set(f, new Map()); }
   for (const r of data || []) { const m = libres.get(r.fecha); if (!m.has(r.hora)) m.set(r.hora, new Set()); m.get(r.hora).add(r.consultorio_id); }
 }
-// Libre para mí: lo dice el simulador y no choca con otra reserva mía
-const mia = (f, h, c) => st.reservas.some((r) => r.estado !== 'cancelada' && r.fecha === f && r.cons === c && r.horas.includes(h))
-  || (st.fijo && st.fijo.dia === diaSemana(f) && f >= st.fijo.desde && st.fijo.cons === c && st.fijo.horas.includes(h) && !st.fijo.liberadas.includes(f));
-const libre = (f, h, c) => !!libres.get(f)?.get(h)?.has(c) && !mia(f, h, c);
+// Libre para mí: lo dice el simulador, y no lo tengo yo ni otra cuenta
+const usa = (s, f, h, c) => s.reservas.some((r) => r.estado !== 'cancelada' && !(r.estado === 'guardada' && Date.now() >= r.vence) && r.fecha === f && r.cons === c && r.horas.includes(h))
+  || (s.fijo && s.fijo.dia === diaSemana(f) && f >= s.fijo.desde && s.fijo.cons === c && s.fijo.horas.includes(h) && !s.fijo.liberadas.includes(f));
+const mia = (f, h, c) => usa(st, f, h, c), deOtro = (f, h, c) => [...otros.values()].some((s) => usa(s, f, h, c));
+const liberados = new Set();   // los que la demo simula que alguien canceló
+const libre = (f, h, c) => (!!libres.get(f)?.get(h)?.has(c) || liberados.has(`${f}|${h}|${c}`)) && !mia(f, h, c) && !deOtro(f, h, c);
+// Al mover una reserva, las horas que ya son suyas también sirven
+const sirve = (r, f, hs, c) => hs.every((x) => libre(f, x, c) || (r && f === r.fecha && c === r.cons && r.horas.includes(x) && !deOtro(f, x, c)));
+// Regla: el profesional paga en el momento, con media hora de tolerancia; después el horario se libera solo. De a uno por vez,
+// para que nadie junte horas sin pagar. Sin pagar y sin vencimiento solo puede quedar lo que carga el equipo desde el panel.
+const MINUTOS_PAGO = 30;
+const horaVence = (r) => new Date(r.vence).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Argentina/Buenos_Aires' });
+function vencer() {
+  let mias = 0;
+  for (const s of [st, ...otros.values()]) for (const r of s.reservas || []) if (r.estado === 'guardada' && Date.now() >= r.vence) { r.estado = 'cancelada'; if (s === st) mias++; }
+  return mias;
+}
+setInterval(() => { if (vencer() && yo.cel) { cerrar(); toast('Pasó la media hora sin pagar: el horario quedó libre.'); refrescar(); if (st.tab === 'reservar') buscar(); } }, 5000);
+// Antes de guardar se vuelve a preguntar: pudo tomarlo otra persona mientras tanto
+async function sigueLibre(r, f, hs, c) { vencer(); cargado.delete(f); await asegurar(f, f); return sirve(r, f, hs, c); }
+const loTomaron = () => { abrir('<h2>Ese horario se acaba de ocupar</h2><p class="nota no">Otra persona lo reservó recién. No se guardó nada ni se usó tu saldo. Elegí otro horario.</p>'); buscar(); };
+// El fijo tiene que estar libre todas las semanas. Lo suyo no cuenta: esas reservas pasan al fijo.
+async function fijoLibre(d, hs, c) {
+  libresFijo.delete(d); await asegurarFijo(d);
+  const desde = proximoDia(d), choca = (s, h) => s.reservas.some((r) => r.estado !== 'cancelada' && r.fecha >= desde && diaSemana(r.fecha) === d && r.cons === c && r.horas.includes(h))
+    || (s.fijo && s.fijo.dia === d && s.fijo.cons === c && s.fijo.horas.includes(h));
+  return hs.every((h) => libresFijo.get(d)?.get(h)?.has(c) && ![...otros.values()].some((s) => choca(s, h)));
+}
 async function asegurarFijo(d) {
   if (libresFijo.has(d)) return;
   const { data } = await sb.rpc('disponibilidad_fijo', { p_dia: d, p_desde: proximoDia(d) });
@@ -106,8 +143,8 @@ function pintarCabecera() {
   $('#por-unir').innerHTML = yo.porUnir ? `<p class="nota alerta">Ese celular ya figura en Psico Studios. Estamos confirmando que sos vos para mostrarte tus reservas anteriores. Mientras tanto, ya podés reservar.</p>
     <div class="ac-mail" style="margin:0 0 14px"><small>Demo: lo que harían ustedes desde el panel</small><br><button class="lnk" id="unir">Confirmar que es la misma persona</button></div>` : '';
   $('#unir')?.addEventListener('click', () => {
-    const hechas = st.reservas, fijo = st.fijo, avisos = st.avisos, tab = st.tab;   // lo que hizo mientras esperaba no se pierde
-    Object.assign(yo, { porUnir: null }, acceso.unir(yo.porUnir)); datosIniciales(); st.tab = tab;
+    const hechas = st.reservas, fijo = st.fijo, avisos = st.avisos, tab = st.tab, antes = yo.cel;   // lo que hizo mientras esperaba no se pierde
+    cambiarA(acceso.unir(yo.porUnir)); otros.delete(antes); st.tab = tab;
     hechas.forEach((r) => agregar({ ...r, id: ++st.ultimoId })); st.fijo ||= fijo; st.avisos.push(...avisos.map((a) => ({ ...a, id: ++st.ultimoId })));
     toast('Listo: ya ve sus reservas anteriores.'); refrescar(); buscar();
   });
@@ -124,8 +161,9 @@ function pintarCabecera() {
   $('#n-avisos').textContent = st.avisos.length; $('#n-avisos').classList.toggle('oculto', !st.avisos.length);
   pintarLibre();
 }
-const pillEstado = (r) => (r.estado === 'pagada' ? '<span class="pill ok">Pagada</span>' : r.estado === 'revision' ? '<span class="pill info">Comprobante en revisión</span>'
-  : `<span class="pill alerta">Falta pagar ${pesos(r.falta ?? r.precio)}</span>`);
+const pillEstado = (r) => (r.estado === 'guardada' ? `<span class="pill alerta">Guardada hasta las ${horaVence(r)} · falta pagar</span>`
+  : r.estado === 'sinpagar' ? `<span class="pill alerta">Cargada por el equipo · falta pagar ${pesos(r.precio)}</span>`
+  : r.estado === 'revision' ? '<span class="pill info">Comprobante en revisión</span>' : '<span class="pill ok">Pagada</span>');
 function irA(tab) {
   st.tab = tab;
   $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
@@ -170,38 +208,71 @@ async function buscar() {
 }
 $('#f-buscar').onsubmit = (e) => { e.preventDefault(); $('#repetir-aviso').innerHTML = ''; buscar(); };
 
-// Pago: primero el saldo a favor; el resto por transferencia con la captura
+// Pago: siempre en el momento. Primero el saldo a favor; el resto por transferencia, y sin la captura no se confirma.
+const ALIAS = 'psicostudios.demo';
 function bloquePago(total) {
-  const usa = Math.min(st.saldo, total), resto = total - usa;
+  const usado = Math.min(st.saldo, total), resto = total - usado;
   return `<div class="resumen"><div><span>Total</span><b>${pesos(total)}</b></div>
-      ${usa ? `<div><span>Saldo a favor</span><b style="color:var(--verde)">− ${pesos(usa)}</b></div>` : ''}
+      ${usado ? `<div><span>Saldo a favor</span><b style="color:var(--verde)">− ${pesos(usado)}</b></div>` : ''}
       <div class="tot"><span>${resto ? 'A transferir' : 'Queda pago'}</span><span>${pesos(resto)}</span></div></div>
-    ${resto ? `<div class="opciones">
-        <label><input type="radio" name="pago" value="ahora" checked><span><strong>Subo la captura ahora</strong><br><small class="suave">Alias: psicostudios.demo · se confirma cuando la revisamos</small></span></label>
-        <label><input type="radio" name="pago" value="despues"><span><strong>Pago después</strong><br><small class="suave">El horario queda guardado un rato; si no llega el pago, se libera</small></span></label>
-      </div>` : ''}`;
+    ${resto ? `<div class="pasos"><div><b>1</b><span>Transferí <strong>${pesos(resto)}</strong> al alias <strong>${ALIAS}</strong> <button type="button" class="lnk" id="p-copiar">Copiar</button></span></div>
+        <div><b>2</b><span>Subí la captura<input type="file" id="p-captura" accept="image/*,application/pdf" aria-label="Captura de la transferencia">
+          <small class="suave">Demo: sirve cualquier foto, no se manda a ningún lado. <button type="button" class="lnk" id="p-prueba">Usar una de prueba</button></small></span></div></div>
+      ` : ''}`;
+}
+// Habilita el botón recién con la captura (o si alcanza el saldo a favor)
+function conectarPago(total, hacer) {
+  const ok = $('#ok'), captura = $('#p-captura');
+  const listo = (t) => { ok.disabled = false; if (t) $('#p-prueba').parentElement.innerHTML = `<span class="pill ok">${esc(t)} ✓</span>`; };
+  if (captura) {
+    ok.disabled = true;
+    captura.onchange = () => { if (captura.files.length) listo('Captura lista'); };
+    $('#p-prueba').onclick = () => listo('Captura de prueba lista');
+    $('#p-copiar').onclick = async () => { try { await navigator.clipboard.writeText(ALIAS); toast('Alias copiado'); } catch { toast(ALIAS); } };
+  }
+  ok.onclick = async () => { ok.disabled = true; await hacer(); };
 }
 function cobrar(total) {
-  const usa = Math.min(st.saldo, total), resto = total - usa;
-  st.saldo -= usa;
-  const modo = $('input[name="pago"]:checked')?.value;
-  return { estado: !resto ? 'pagada' : modo === 'ahora' ? 'revision' : 'pendiente', falta: resto, usa };
+  const usado = Math.min(st.saldo, total);
+  st.saldo -= usado;
+  return total - usado ? 'revision' : 'pagada';
 }
-function confirmarReserva(f, hs, c, despues) {
-  const total = P('suelta', hs, f);
-  abrir(`<h2>Confirmá tu reserva</h2>
-    <p style="margin:0">${pillTipo({})} <strong>${esc(nombreC(c))}</strong> · ${esc(fechaLarga(f))} · ${esc(rangos(hs))}</p>
-    <p class="suave" style="margin:4px 0 0">Ya tenemos tus datos: no hace falta cargar nada.</p>
-    ${bloquePago(total)}
-    <p class="nota alerta">${esc(POLITICA.corta)}</p>
-    <button class="btn btn-azul btn-bloque" id="ok">Confirmar reserva</button>`);
-  $('#ok').onclick = () => {
-    const pago = cobrar(total);
-    agregar({ fecha: f, horas: hs, cons: c, estado: pago.estado, falta: pago.falta });
+async function confirmarReserva(f, hs, c, despues) {
+  vencer();
+  const sinPagar = st.reservas.find((r) => r.estado === 'guardada');
+  if (sinPagar) {
+    abrir(`<h2>Primero pagá el que tenés guardado</h2><p style="margin:0">${esc(nombreC(sinPagar.cons))} · ${esc(fechaLarga(sinPagar.fecha))} · ${esc(rangos(sinPagar.horas))}</p>
+      <p class="nota alerta">Te lo guardamos hasta las ${horaVence(sinPagar)}. Se guarda un horario sin pagar por vez.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-azul" id="g-pagar">Pagarlo</button><button class="btn btn-borde" id="g-soltar">Dejarlo libre</button></div>`);
+    $('#g-pagar').onclick = () => pagarReserva(sinPagar.id);
+    $('#g-soltar').onclick = () => soltar(sinPagar.id);
+    return;
+  }
+  if (!(await sigueLibre(null, f, hs, c))) return loTomaron();
+  const r = agregar({ fecha: f, horas: hs, cons: c, estado: 'guardada', vence: Date.now() + MINUTOS_PAGO * 60000, despues });
+  refrescar(); if (st.tab === 'reservar') buscar();
+  pagarReserva(r.id);
+}
+function soltar(id) { buscarRes(id).estado = 'cancelada'; cerrar(); toast('El horario quedó libre.'); refrescar(); if (st.tab === 'reservar') buscar(); }
+function pagarReserva(id) {
+  const r = buscarRes(id), guardada = r.estado === 'guardada';
+  abrir(`<h2>${guardada ? 'Pagá para confirmar' : 'Pagar tu reserva'}</h2>
+    <p style="margin:0">${pillTipo({})} <strong>${esc(nombreC(r.cons))}</strong> · ${esc(fechaLarga(r.fecha))} · ${esc(rangos(r.horas))}</p>
+    ${guardada ? `<p class="nota alerta"><strong>Te guardamos el horario hasta las ${horaVence(r)}.</strong> Si no lo pagás en esos ${MINUTOS_PAGO} minutos, queda libre para otra persona.</p>` : ''}
+    ${bloquePago(r.precio)}
+    <p class="suave" style="font-size:.95rem">${esc(POLITICA.corta)}</p>
+    <button class="btn btn-azul btn-bloque" id="ok">Confirmar reserva</button>
+    ${guardada ? '<p style="text-align:center;margin:12px 0 0"><button type="button" class="lnk" id="g-soltar">No la quiero, dejarla libre</button></p>' : ''}`);
+  $('#g-soltar')?.addEventListener('click', () => soltar(id));
+  conectarPago(r.precio, () => {
+    vencer();
+    if (r.estado === 'cancelada') { abrir('<h2>Se venció el tiempo para pagar</h2><p class="nota no">Pasó la media hora y el horario quedó libre. Si ya transferiste, escribinos y lo resolvemos.</p>'); return refrescar(); }
+    r.estado = cobrar(r.precio); delete r.vence;
+    const { despues } = r; delete r.despues;
     cerrar(); despues?.();
-    toast(pago.estado === 'pagada' ? 'Reservado y pagado con tu saldo a favor ✓' : pago.estado === 'revision' ? 'Reservado. Revisamos tu comprobante y te confirmamos ✓' : 'Reservado. Acordate de pagarlo para confirmarlo.');
+    toast(r.estado === 'pagada' ? 'Reservado y pagado con tu saldo a favor ✓' : 'Reservado. Revisamos tu comprobante y te confirmamos ✓');
     refrescar(); if (st.tab === 'reservar') buscar();
-  };
+  });
 }
 
 // ---------------------------------------------------------------- mis reservas
@@ -215,41 +286,36 @@ function pintarReservas() {
   const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   $('#mis-reservas').innerHTML = `<h2 style="font-size:1.15rem;margin-bottom:2px">Próximas</h2><p class="suave" style="margin:0 0 10px">Podés cambiar una reserva flotante hasta ${HORAS_CAMBIO} horas antes. ${esc(textoCambios())}</p>
     <p class="leyenda"><span><span class="tipo fijo">Fijo</span> tu lugar todas las semanas</span><span><span class="tipo flotante">Flotante</span> una reserva suelta</span></p>
-    <div class="lista">${prox.length ? prox.map((r) => fila(r, r.tipo ? '<button class="btn btn-borde btn-chico" data-ver-fijo>Ver mi fijo</button>' : `${r.estado === 'pendiente' ? `<button class="btn btn-azul btn-chico" data-pagar="${r.id}">Pagar</button>` : ''}
-        <button class="btn btn-borde btn-chico" data-cambiar="${r.id}">Cambiar</button><button class="btn btn-peligro btn-chico" data-cancelar="${r.id}">Cancelar</button>`)).join('')
+    <div class="lista">${prox.length ? prox.map((r) => fila(r, r.tipo ? '<button class="btn btn-borde btn-chico" data-ver-fijo>Ver mi fijo</button>' : `${['guardada', 'sinpagar'].includes(r.estado) ? `<button class="btn btn-azul btn-chico" data-pagar="${r.id}">Pagar</button>` : ''}${r.estado === 'guardada' ? `<button class="btn btn-borde btn-chico" data-soltar="${r.id}">Dejarla libre</button>` : `<button class="btn btn-borde btn-chico" data-cambiar="${r.id}">Cambiar</button><button class="btn btn-peligro btn-chico" data-cancelar="${r.id}">Cancelar</button>`}`)).join('')
       : '<p class="suave">No tenés reservas próximas.</p>'}</div>
     ${pas.length ? '<h2 style="font-size:1.15rem;margin:26px 0 0">Historial</h2>' : ''}
     ${[...porMes.entries()].map(([m, rs]) => `<div class="mes">${MES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)} · ${rs.reduce((t, r) => t + r.horas.length, 0)} horas</div>
       <div class="lista">${rs.map((r) => fila(r, `<button class="btn btn-rosa btn-chico" data-repetir="${r.id}">Repetir</button>`).replace(/<span class="pill[^>]*>[^<]*<\/span>/, '')).join('')}</div>`).join('')}`;
   $$('[data-ver-fijo]').forEach((b) => (b.onclick = () => irA('fijo')));
   $$('[data-pagar]').forEach((b) => (b.onclick = () => pagarReserva(Number(b.dataset.pagar))));
+  $$('[data-soltar]').forEach((b) => (b.onclick = () => soltar(Number(b.dataset.soltar))));
   $$('[data-cambiar]').forEach((b) => (b.onclick = () => cambiarReserva(Number(b.dataset.cambiar))));
   $$('[data-cancelar]').forEach((b) => (b.onclick = () => cancelarReserva(Number(b.dataset.cancelar))));
   $$('[data-repetir]').forEach((b) => (b.onclick = () => repetir(Number(b.dataset.repetir))));
 }
 const buscarRes = (id) => st.reservas.find((r) => r.id === id);
-function pagarReserva(id) {
-  const r = buscarRes(id), total = r.falta ?? r.precio;
-  abrir(`<h2>Pagar tu reserva</h2><p style="margin:0">${esc(nombreC(r.cons))} · ${esc(fechaLarga(r.fecha))} · ${esc(rangos(r.horas))}</p>${bloquePago(total)}
-    <button class="btn btn-azul btn-bloque" id="ok">Listo</button>`);
-  $('#ok').onclick = () => { const p = cobrar(total); r.estado = p.estado; r.falta = p.falta; cerrar(); toast(p.estado === 'pagada' ? 'Pagada ✓' : 'Recibimos tu comprobante ✓'); refrescar(); };
-}
 function cancelarReserva(id) {
-  const r = buscarRes(id), h = faltanHoras(r.fecha, r.horas[0]), pagado = r.precio - (r.falta ?? (r.estado === 'pendiente' ? r.precio : 0));
+  const r = buscarRes(id), h = faltanHoras(r.fecha, r.horas[0]), pagado = r.estado === 'sinpagar' ? 0 : r.precio, enRevision = r.estado === 'revision';
   const vence = fechaCorta(sumarDias(hoyAR(), 60));
   let nota, accion;
-  if (!pagado) { nota = '<p class="nota ok">Todavía no la pagaste: se cancela sin costo y el horario queda libre para otro.</p>'; accion = 'Cancelar reserva'; }
-  else if (h > 72) { nota = `<p class="nota ok">Faltan más de 72 horas: <strong>${pesos(pagado)}</strong> te quedan a favor para otra reserva, hasta el ${vence}.</p>`; accion = 'Cancelar y dejar el saldo a favor'; }
+  if (!pagado && h > 72) { nota = '<p class="nota ok">Todavía no la pagaste: se cancela sin costo.</p>'; accion = 'Cancelar reserva'; }
+  else if (!pagado) { nota = '<p class="nota no">Faltan menos de 72 horas: si la cancelás, igual queda a pagar.</p>'; accion = 'Cancelar igual'; }
+  else if (h > 72) { nota = `<p class="nota ok">Faltan más de 72 horas: <strong>${pesos(pagado)}</strong> te quedan a favor para otra reserva, hasta el ${vence}.${enRevision ? ' Los vas a ver cuando confirmemos tu comprobante.' : ''}</p>`; accion = 'Cancelar y dejar el saldo a favor'; }
   else { nota = `<p class="nota no">Faltan menos de 72 horas: si la cancelás, no hay reintegro.</p>${noSePuedeMover(r) ? '' : `<p class="nota ok">Pero podés <strong>cambiarla de día</strong> sin perderla. ${esc(textoCambios())}</p>`}`; accion = 'Cancelar igual'; }
   abrir(`<h2>¿Cancelar esta reserva?</h2><p style="margin:0">${esc(nombreC(r.cons))} · ${esc(fechaLarga(r.fecha))} · ${esc(rangos(r.horas))}</p>${nota}
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${h <= 72 && pagado && !noSePuedeMover(r) ? '<button class="btn btn-azul" id="mejor-cambiar">Cambiarla de día</button>' : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${h <= 72 && !noSePuedeMover(r) ? '<button class="btn btn-azul" id="mejor-cambiar">Cambiarla de día</button>' : ''}
       <button class="btn btn-peligro" id="ok">${accion}</button><button class="btn btn-borde" id="no">Volver</button></div>`);
   $('#no').onclick = cerrar;
   $('#mejor-cambiar')?.addEventListener('click', () => cambiarReserva(id));
   $('#ok').onclick = () => {
     r.estado = 'cancelada';
-    if (pagado && h > 72) { st.saldo += pagado; st.saldoVence = sumarDias(hoyAR(), 60); }
-    cerrar(); toast(pagado && h > 72 ? `Cancelada. Tenés ${pesos(st.saldo)} a favor.` : 'Reserva cancelada.');
+    if (pagado && h > 72 && !enRevision) { st.saldo += pagado; st.saldoVence = sumarDias(hoyAR(), 60); }
+    cerrar(); toast(pagado && h > 72 && !enRevision ? `Cancelada. Tenés ${pesos(st.saldo)} a favor.` : 'Reserva cancelada.');
     avisarLiberado(r);
     refrescar();
   };
@@ -258,18 +324,31 @@ function cancelarReserva(id) {
 const CAMBIOS_POR_MES = 2, HORAS_CAMBIO = 48;
 const cambiosQuedan = () => Math.max(0, CAMBIOS_POR_MES - st.cambios.filter((f) => f.slice(0, 7) === hoyAR().slice(0, 7)).length);
 const textoCambios = () => { const n = cambiosQuedan(); return n ? `Te ${n === 1 ? 'queda 1 cambio' : `quedan ${n} cambios`} este mes.` : 'Ya usaste tus 2 cambios de este mes.'; };
-const noSePuedeMover = (r) => (faltanHoras(r.fecha, r.horas[0]) <= 0 ? 'Esa reserva ya empezó: no se puede mover.'
+const noSePuedeMover = (r) => (r.estado === 'guardada' ? 'Primero tenés que pagar esa reserva.' : faltanHoras(r.fecha, r.horas[0]) <= 0 ? 'Esa reserva ya empezó: no se puede mover.'
   : faltanHoras(r.fecha, r.horas[0]) < HORAS_CAMBIO ? `Faltan menos de ${HORAS_CAMBIO} horas para esa reserva: ya no se puede cambiar y la hora se paga igual.`
   : !cambiosQuedan() ? 'Ya usaste tus 2 cambios de este mes. El mes que viene vas a tener otros 2.' : '');
-// Deja la reserva en el día, horas y consultorio nuevos, con la diferencia de precio a pagar o a favor
-function aplicarCambio(r, f, hs, c) {
+// Deja la reserva en el día, horas y consultorio nuevos. Si sale más, la diferencia se paga en el momento; si sale menos, queda a favor.
+function aplicarCambio(r, f, hs, c, estado) {
   const viejo = { ...r }, nuevo = P('suelta', hs, f), dif = nuevo - r.precio;
   st.cambios.push(hoyAR());
   Object.assign(r, { fecha: f, horas: hs, cons: c, precio: nuevo });
-  if (r.estado === 'pendiente') { if (r.falta !== undefined) r.falta = Math.max(0, r.falta + dif); }   // sin pagar: cambia lo que debe, no hay saldo a favor
-  else if (dif < 0) st.saldo += -dif;
-  else if (dif > 0) { r.estado = 'pendiente'; r.falta = dif; }
+  if (dif < 0 && viejo.estado !== 'sinpagar') st.saldo += -dif;
+  if (estado === 'revision') r.estado = estado;
   avisarLiberado(viejo);
+}
+async function hacerCambio(r, f, hs, c, listo) {
+  const dif = r.estado === 'sinpagar' ? 0 : P('suelta', hs, f) - r.precio;   // sin pagar: solo cambia lo que debe
+  const guardar = async () => {
+    const no = noSePuedeMover(r);
+    if (no) return abrir(`<h2>No se puede cambiar</h2><p class="nota no">${esc(no)}</p>`);
+    if (!(await sigueLibre(r, f, hs, c))) return loTomaron();
+    aplicarCambio(r, f, hs, c, dif > 0 ? cobrar(dif) : null); cerrar(); listo();
+  };
+  if (dif <= 0) return guardar();
+  abrir(`<h2>Pagá la diferencia</h2><p style="margin:0">${pillTipo({})} <strong>${esc(nombreC(c))}</strong> · ${esc(fechaLarga(f))} · ${esc(rangos(hs))}</p>
+    <p class="suave" style="margin:4px 0 0">El horario nuevo cuesta más. Hasta que no pagues, tu reserva queda como estaba.</p>${bloquePago(dif)}
+    <button class="btn btn-azul btn-bloque" id="ok">Confirmar el cambio</button>`);
+  conectarPago(dif, guardar);
 }
 // Cambiar: otro día u hora (misma duración)
 function cambiarReserva(id) {
@@ -286,17 +365,15 @@ function cambiarReserva(id) {
     if (diaSemana(f) === 7) { $('#c-opciones').innerHTML = '<p class="nota alerta">Los domingos está cerrado.</p>'; return; }
     await asegurar(f, f);
     const cons = [r.cons, ...Object.keys(CATALOGO).map(Number).filter((c) => c !== r.cons)]
-      .filter((c) => hs.length === r.horas.length && hs.every((x) => libre(f, x, c) || (f === r.fecha && c === r.cons && r.horas.includes(x))));
+      .filter((c) => hs.length === r.horas.length && sirve(r, f, hs, c));
     const nuevo = P('suelta', hs, f), dif = nuevo - r.precio;
     $('#c-opciones').innerHTML = cons.length ? `<div class="lista">${cons.slice(0, 4).map((c) => `<div class="fila"><img src="${foto(c)}" alt="">
         <div class="txt"><strong>${esc(nombreC(c))}</strong>${c === r.cons ? ' <span class="pill ok">el mismo</span>' : ''}<br><span class="suave">${esc(rangos(hs))}${dif > 0 ? ` · pagás ${pesos(dif)} más` : dif < 0 ? ` · te quedan ${pesos(-dif)} a favor` : ''}</span></div>
         <div class="acc"><button class="btn btn-azul btn-chico" data-a="${c}">Cambiar acá</button></div></div>`).join('')}</div>`
       : '<p class="nota no">No hay consultorio libre a esa hora. Probá con otra.</p>';
-    $$('#c-opciones [data-a]').forEach((b) => (b.onclick = () => {
-      aplicarCambio(r, f, hs, Number(b.dataset.a));
-      cerrar(); toast(`Listo: ${fechaLarga(f)} · ${rangos(hs)} en el ${nombreC(r.cons)}${dif > 0 ? `. Falta pagar ${pesos(dif)}.` : '.'}`);
-      refrescar();
-    }));
+    $$('#c-opciones [data-a]').forEach((b) => (b.onclick = () => hacerCambio(r, f, hs, Number(b.dataset.a), () => {
+      toast(`Listo: ${fechaLarga(f)} · ${rangos(hs)} en el ${nombreC(r.cons)}.`); refrescar();
+    })));
   };
   $('#c-fecha').onchange = ver; $('#c-hora').onchange = ver; ver();
 }
@@ -362,8 +439,8 @@ async function pintarFijo() {
         <div class="acc">${f.liberadas.includes(d) ? `<button class="btn btn-borde btn-chico" data-recuperar="${d}">Recuperar la hora</button>` : `<button class="btn btn-borde btn-chico" data-liberar="${d}">Liberar hora</button>`}</div></div>`).join('')}</div>`;
     $('#pagar-mes')?.addEventListener('click', () => {
       const falta = f.mesTotal - f.mesPagado;
-      abrir(`<h2>Pagar el mes</h2>${bloquePago(falta)}<button class="btn btn-azul btn-bloque" id="ok">Listo</button>`);
-      $('#ok').onclick = () => { const p = cobrar(falta); f.mesPagado += falta - p.falta + (p.estado === 'revision' ? p.falta : 0); if (p.estado !== 'pendiente') f.estado = p.estado; cerrar(); toast(p.estado === 'pagada' ? 'Mes pago ✓' : 'Recibimos tu comprobante ✓'); refrescar(); };
+      abrir(`<h2>Pagar el mes</h2>${bloquePago(falta)}<button class="btn btn-azul btn-bloque" id="ok">Confirmar el pago</button>`);
+      conectarPago(falta, () => { f.estado = cobrar(falta); f.mesPagado += falta; cerrar(); toast(f.estado === 'pagada' ? 'Mes pago ✓' : 'Recibimos tu comprobante ✓'); refrescar(); });
     });
     $$('[data-liberar]').forEach((b) => (b.onclick = () => liberarHora(b.dataset.liberar)));
     $$('[data-recuperar]').forEach((b) => (b.onclick = () => recuperarHora(b.dataset.recuperar)));
@@ -394,8 +471,7 @@ async function pintarFijo() {
     const d = Number($('#fj-dia').value), h = Number($('#fj-hora').value), n = Number($('#fj-dur').value), c = Number($('#fj-cons').value);
     const hs = horasDe(h, n).filter((x) => x < cierre());
     if (hs.some((x) => x >= corte()) && hs.length < Number(cfg.min_horas_fijo_tarde || 2)) { $('#fj-res').innerHTML = `<p class="nota alerta">Por la tarde el fijo es de ${cfg.min_horas_fijo_tarde || 2} horas seguidas como mínimo.</p>`; return; }
-    await asegurarFijo(d);
-    const ok = hs.every((x) => libresFijo.get(d)?.get(x)?.has(c));
+    const ok = await fijoLibre(d, hs, c);
     $('#fj-res').innerHTML = ok ? `<p class="nota ok">Libre todas las semanas. <button class="lnk" id="fj-ok">Quiero este horario fijo</button></p>` : '<p class="nota no">No está libre todas las semanas. Probá con otra hora o consultorio.</p>';
     $('#fj-ok')?.addEventListener('click', () => confirmarFijo(d, hs, c));
   };
@@ -422,15 +498,15 @@ function liberarHora(d) {
 }
 function recuperarHora(d) {
   const f = st.fijo, e = f.efecto[d] || { favor: 0, menos: 0 };
-  const no = f.horas.some((h) => mia(d, h, f.cons)) ? 'Ya la reservaste de nuevo como flotante.' : st.saldo < e.favor ? 'Ya usaste el saldo que te quedó por liberarla. Podés reservarla como flotante si sigue libre.' : '';
+  const no = f.horas.some((h) => deOtro(d, h, f.cons)) ? 'Ya la reservó otra persona.' : f.horas.some((h) => mia(d, h, f.cons)) ? 'Ya la reservaste de nuevo como flotante.' : st.saldo < e.favor ? 'Ya usaste el saldo que te quedó por liberarla. Podés reservarla como flotante si sigue libre.' : '';
   if (no) return abrir(`<h2>No se puede recuperar</h2><p class="nota no">${no}</p>`);
   f.liberadas = f.liberadas.filter((x) => x !== d); delete f.efecto[d]; st.saldo -= e.favor; f.mesTotal += e.menos;
   toast('Listo: la hora vuelve a ser tuya.'); refrescar();
 }
 
 function sueltasDelFijo({ dia, horas, cons, desde }) {
-  const sueltas = proximas().filter((r) => diaSemana(r.fecha) === dia && r.cons === cons && r.horas.join() === horas.join() && r.fecha >= desde);
-  return { sueltas, aCuenta: sueltas.filter((r) => r.estado !== 'pendiente').reduce((t, r) => t + r.precio - (r.falta || 0), 0) };
+  const sueltas = proximas().filter((r) => r.estado !== 'guardada' && diaSemana(r.fecha) === dia && r.cons === cons && r.horas.join() === horas.join() && r.fecha >= desde);
+  return { sueltas, aCuenta: sueltas.filter((r) => r.estado !== 'sinpagar').reduce((t, r) => t + r.precio, 0) };
 }
 // El fijo es un pedido: lo confirma el equipo y recién después se paga. La reserva flotante, en cambio, es directa.
 function confirmarFijo(dia, horas, cons) {
@@ -442,7 +518,8 @@ function confirmarFijo(dia, horas, cons) {
     <div class="resumen"><div class="tot" style="border:0;margin:0;padding:0"><span>Primer mes (${c.semanas} ${c.semanas === 1 ? 'semana' : 'semanas'})</span><span>${pesos(c.primerMes)}</span></div></div>
     <p class="nota alerta">Primero lo confirmamos nosotros y te avisamos. Recién ahí pagás el primer mes. Después se paga por mes, del 1 al 10.</p>
     <button class="btn btn-azul btn-bloque" id="ok">Enviar el pedido</button>`);
-  $('#ok').onclick = () => {
+  $('#ok').onclick = async () => {
+    if (!(await fijoLibre(dia, horas, cons))) return loTomaron();
     st.fijo = { dia, horas, cons, desde, mesTotal: c.primerMes, mesPagado: 0, liberadas: [], efecto: {}, estado: 'pedido' };
     cerrar(); toast('Recibimos tu pedido. Te avisamos cuando esté confirmado.'); refrescar();
   };
@@ -471,6 +548,7 @@ function pintarLibre() {
 $('#simular-libre').onclick = () => {
   if (!st.avisos.length) st.avisos.push({ id: ++st.ultimoId, fecha: proximoDia(5), hora: 18, dur: 1, cons: 3 });
   st.libre = st.avisos[0];
+  horasDe(st.libre.hora, st.libre.dur).forEach((h) => liberados.add(`${st.libre.fecha}|${h}|${st.libre.cons}`));
   pintarCabecera(); window.scrollTo({ top: 0, behavior: 'smooth' });
 };
 
@@ -492,25 +570,27 @@ const asistente = crearAsistenteEspacio({
       const hs = horasDe(h, dur);
       if (faltanHoras(fecha, h) <= 0 || (!hora && franja && h + dur > fin)) continue;
       if (res && res.fecha === fecha && res.horas[0] === h) continue;
-      const c = cons.find((x) => hs.every((y) => libre(fecha, y, x) || (res && fecha === res.fecha && x === res.cons && res.horas.includes(y))));
+      const c = cons.find((x) => sirve(res, fecha, hs, x));
       if (c) ops.push({ horas: hs, cons: c, dif: res ? P('suelta', hs, fecha) - res.precio : 0 });
     }
     // hasta 4 opciones repartidas en la franja
     if (ops.length <= 4) return ops;
     return [0, 1, 2, 3].map((i) => ops[Math.round((i * (ops.length - 1)) / 3)]);
   },
-  mover: (r, f, hs, c) => { aplicarCambio(r, f, hs, c); pintarCabecera(); },
+  mover: (r, f, hs, c, listo) => hacerCambio(r, f, hs, c, () => { pintarCabecera(); listo(); }),
   reservar: (f, hs, c, listo) => confirmarReserva(f, hs, c, listo),
 });
 
 // ---------------------------------------------------------------- entrada
 const acceso = crearAcceso({ $, esc, alEntrar: (quien) => {
-  if (quien.cel !== yo.cel) { Object.assign(yo, { porUnir: null }, quien); datosIniciales(); asistente.reiniciar(); }   // otra persona: nunca ve lo del anterior
+  if (quien.cel !== yo.cel) { cambiarA(quien); asistente.reiniciar(); }   // otra persona: nunca ve lo del anterior
   $('#v-entrar').classList.add('oculto'); $('#v-app').classList.remove('oculto'); refrescar(); buscar(); } });
 $('#salir').onclick = () => { $('#v-app').classList.add('oculto'); $('#v-entrar').classList.remove('oculto'); acceso.mostrar(); };
 
 const [c, p] = await Promise.all([sb.from('config').select('clave, valor'), sb.from('precios').select('modalidad, franja, valor, vigente_desde')]);
 Object.assign(cfg, Object.fromEntries((c.data || []).map((r) => [r.clave, r.valor])));
 precios = p.data || [];
+for (const q of [{ cel: '1155550001', nombre: 'Laura Gómez', nueva: false }, { cel: '1141234567', nombre: 'Lucía Fernández', nueva: false }]) cambiarA(q);
+otros.set(yo.cel, { ...st }); yo.cel = null;
 busq.fecha = (() => { let f = sumarDias(hoyAR(), 1); if (diaSemana(f) === 7) f = sumarDias(f, 1); return f; })();
 pintarFiltros();

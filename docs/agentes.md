@@ -94,6 +94,13 @@ entiende con reglas, no con IA.
   equipo y recién después se paga el primer mes. (La web pública hoy es distinta: el fijo se activa al pagarlo.)
 - **Liberar hora (fijo):** libera la hora de una semana para otra persona. Con 48 horas o más: si el mes está pago, le queda a
   favor por 30 días; si no, esa semana no se cobra. Con menos de 48 horas se paga igual. La puede recuperar si sigue libre.
+- **Sistema rígido a propósito:** cuanto más flexible, más desorden. Ante la duda, la opción más estricta.
+- **Pago en el momento, con media hora de tolerancia:** al elegir un horario se guarda 30 minutos; sin la captura (o saldo a
+  favor) se libera solo. Un solo horario sin pagar por vez. La diferencia al mover también se paga en el momento.
+- **Sin pagar y sin vencimiento:** solo lo que carga el equipo desde el panel.
+- **Que no se pisen:** un horario tiene un solo dueño. La base lo impide (una sola reserva por consultorio, día y hora) y la
+  prueba `probar_a_la_vez.sh` lo verifica con 20 pedidos a la vez. Al confirmar se vuelve a controlar que siga libre, y cada
+  cuenta ve solo lo suyo: el horario de otra persona aparece como ocupado, sin nombre.
 - **Color:** azul es fijo y rosa es flotante, en todas las listas.
 - **Arranque interno:** la página no tiene ningún link desde la web pública. Primero la usa y la prueba el equipo.
 - Cancelar es aparte y no cambió: más de 72 horas, saldo a favor por dos meses; menos, sin reintegro.
