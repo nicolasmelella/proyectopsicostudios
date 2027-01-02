@@ -2418,8 +2418,8 @@ if (!esDemo()) { $('.subtabs[data-de="pendientes"]').remove(); $$('[data-tab="qu
   // una sola agenda: la de antes queda adentro, como "Planilla completa"
   $('.tabs [data-grupo="agenda"]').hidden = true; $$('[data-vista="semana"], [data-vista="agenda"]').forEach((x) => x.classList.add('hoja'));
   $('.fila-sub[data-de="agenda"]').insertAdjacentHTML('afterbegin', '<button class="btn btn-borde btn-chico" id="ag-volver">◀ Volver a Agenda</button>'); $('#ag-volver').onclick = () => irA('hoy'); }
-controlWa = crearControlWhatsapp({ $, $$, esc, rangos, fechaLarga, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, irA,
-  abrirReserva: modalNuevaReserva, verDia: (f) => { st.fecha = f; irA('agenda'); } });
+controlWa = crearControlWhatsapp({ DIAS, pesos, toast, abrirModal, cerrarModal, alCambiar: () => refrescar(), $, $$, esc, rangos, fechaLarga, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, irA,
+  verDia: (f) => { st.fecha = f; irA('agenda'); } });
 controlSemana = crearControlSemanal({ $, $$, esc, pesos, rangos, fechaLarga, fechaCorta, DIAS, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, leerTodo,
   cobrarReserva: detalleReserva, verFijo: (id) => detalleFijo(id, null, false) });
 costos = crearCostos({ $, esc, pesos, sb, st, hoyAR, sumarDias, diaSemana, errorEn, irA, demo: esDemo() });
@@ -2440,7 +2440,7 @@ async function verDeuda() {
   for (let i = 0; i < 40 && !el.childElementCount; i++) await new Promise((r) => setTimeout(r, 100));
   el.closest('article').scrollIntoView({ block: 'start' });
 }
-const paraHojas = { verDeuda, $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, sb, irA, errorEn, ofrecer, agendar: modalNuevaReserva, bloquear: () => $('#btn-bloquear').click(), sinCobro: () => $('#btn-sin-cobro').click(), abrirDetalle: (f) => abrirDetalle(f),
+const paraHojas = { supervisor: esDemo() ? controlWa : null, verDeuda, $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, sb, irA, errorEn, ofrecer, agendar: modalNuevaReserva, bloquear: () => $('#btn-bloquear').click(), sinCobro: () => $('#btn-sin-cobro').click(), abrirDetalle: (f) => abrirDetalle(f),
   cobrar: (x) => (x.tipo === 'fijo' ? detalleFijo(x.id, hoyAR()) : detalleReserva(x.id)),
   verDia: (f) => { st.fecha = f; irA('agenda'); } };
 tablero = crearTablero(paraHojas);

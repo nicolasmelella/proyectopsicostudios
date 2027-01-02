@@ -7,7 +7,7 @@
 1. **Cobros** (el primero)
 2. Analista del negocio: informe de los lunes
 3. Renovación de fijos: el 20 de cada mes
-4. Control de WhatsApp: cuando haya WhatsApp conectado. A los profesionales los atiende una persona
+4. Supervisor de horas (antes "Control de WhatsApp"): cuando haya WhatsApp conectado. A los profesionales los atiende una persona
 
 ## Agente de cobros
 
@@ -30,21 +30,30 @@
 arrastra de las semanas anteriores. Un fijo entra recién cuando pasó su día límite de pago. Es una cuenta, no usa IA. Está
 en la demo: Pendientes → Controles.
 
-## Control de WhatsApp (fiscalizador)
+## Supervisor de horas (antes "Control de WhatsApp")
+
+Solo supervisa. Avisa arriba de la Agenda y en Pendientes → Controles, y además por mail y por WhatsApp a Nico y
+a Bianca, a cada uno por separado. Entiende también horarios fijos.
 
 **Objetivo:** que lo acordado por WhatsApp esté bien cargado y que no se pise ninguna hora.
 
-**Una vez por día** lee las charlas de la línea de alquileres, arma lo que se acordó y lo compara con el sistema. Avisa en
-el panel (Pendientes → Controles) cuando una hora prometida:
+**Con cada mensaje que entra** (no una vez por día: sería tarde) lee las charlas de la línea de alquileres, arma lo que se acordó y lo compara con el sistema. Avisa en
+el panel (Agenda y Pendientes → Controles) cuando una hora prometida:
 
 - se pisa con la de otra persona, o se le prometió a dos;
 - no está cargada, o está cargada en otra hora o consultorio;
 - se canceló o se movió y sigue ocupando el lugar.
 
+**Cuándo cuenta como confirmada:** recién cuando mandan el comprobante por el chat. Sin comprobante no avisa. Que la
+plata haya entrado lo mira una persona.
+
 **No hace solo:** responder mensajes, cargar, mover ni cancelar reservas. Los pagos se controlan en "Quién pagó".
 
 La IA solo lee la charla; la comparación la hace el sistema (`web/js/control-whatsapp.js`). Como puede leer mal, cada
 aviso muestra la charla y se puede descartar. Hoy es una demo con charlas inventadas y no aparece en el panel real.
+
+**Por qué no a un grupo:** según Meta, mandar a grupos por la vía oficial pide una cuenta de empresa oficial (OBA) y no funciona con
+números que usan la app WhatsApp Business. Por eso el aviso va a cada uno.
 
 **Falta para hacerlo de verdad:** conectar WhatsApp, guardar las charlas con acceso solo del equipo, y avisarles a los
 profesionales que esa línea se revisa.

@@ -1,6 +1,6 @@
 // Panel → Inicio → "Agenda" → "Esta semana" y "Próxima semana": ocupación, lugares libres y agenda.
 import { FIJO, FLOTANTE, activarCielo, conGlobo, encabezado, num, pct, subirNumeros } from './hoja-comun.js';
-import { libresDe, tramos, turnosDe } from './hoja-hoy.js';
+import { avisoSupervisor, libresDe, tramos, turnosDe } from './hoja-hoy.js';
 
 // Mañana y tarde de cada día que queda, de la más vacía a la más llena
 export function franjasVacias(dias, corte) {
@@ -10,12 +10,12 @@ export function franjasVacias(dias, corte) {
   })).filter((x) => x.libres).sort((a, b) => b.parte - a.parte || a.d.localeCompare(b.d));
 }
 
-export function crearSemana({ $, $$, esc, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, verDeuda, verDia, ofrecer, agendar, abrirDetalle }) {
+export function crearSemana({ $, $$, esc, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, verDeuda, verDia, ofrecer, agendar, abrirDetalle, supervisor }) {
   // Devuelve false si mientras cargaba se eligió otra vista
   return async function pintarSemana(cont, { proxima, selector, sigue, nuevo, pesos }) {
     const hoy = hoyAR(), ahora = horaAR(), ab = Number(st.cfg.hora_apertura || 8), ci = Number(st.cfg.hora_cierre || 21);
     const lun = sumarDias(hoy, 1 - diaSemana(hoy) + (proxima ? 7 : 0)), sab = sumarDias(lun, 5), ra = { ini: sumarDias(lun, -7), fin: sumarDias(sab, -7) }, r = { ini: lun, fin: sab };
-    const [S, C, A] = await Promise.all([llamar('tablero', { p_desde: r.ini, p_hasta: r.fin }), llamar('tablero', { p_desde: ra.ini, p_hasta: ra.fin }), llamar('agenda', { p_desde: r.ini, p_hasta: r.fin })]);
+    const [S, C, A, W] = await Promise.all([llamar('tablero', { p_desde: r.ini, p_hasta: r.fin }), llamar('tablero', { p_desde: ra.ini, p_hasta: ra.fin }), llamar('agenda', { p_desde: r.ini, p_hasta: r.fin }), supervisor?.avisos()]);
     if (!sigue()) return false;
     const cons = st.consultorios.filter((c) => c.activo), horas = Array.from({ length: ci - ab }, (_, i) => ab + i), dias = Array.from({ length: 6 }, (_, i) => sumarDias(lun, i));
     const hd = new Map(S.por_fecha.map((x) => [x.fecha, x.horas])), cap = capacidad(r, S), oc = S.horas / (cap || 1), ocC = C.horas / (capacidad(ra, C) || 1), contra = proxima ? 'Esta semana' : 'La semana pasada';
@@ -31,7 +31,7 @@ export function crearSemana({ $, $$, esc, rangos, fechaCorta, fechaLarga, DIAS, 
     cont.innerHTML = `
       ${encabezado({ hora: ahora, arriba: `Del ${fechaCorta(lun)} al ${fechaCorta(sab)}`, titulo: proxima ? 'La próxima semana' : 'Esta semana',
         frase: turnos.length ? `${turnos.length} ${turnos.length === 1 ? 'turno' : 'turnos'}${sin.length ? `, ${sin.length} sin pagar` : ', todo pagado'}.` : 'Todavía no hay turnos.', botones: selector })}
-      <div class="tb-grid">
+      <div class="tb-grid">${avisoSupervisor(W, esc)}
         <article class="tb-card hy-todo"><h3>Las reservas de la semana</h3><p>Tocá un turno para verlo, cobrarlo o cambiarlo.</p><div class="se-agenda">${dias.map((d) => {
           const l = turnos.map((t, i) => ({ t, i })).filter((x) => x.t.fecha === d);
           return `<div class="${d === hoy ? 'hoy' : ''}"><button class="tit" data-d="${d}">${DIAS_CORTOS[diaSemana(d)]} ${fechaCorta(d)}</button>${l.slice(0, 10).map(({ t, i }) => `<button class="t-${t.tipo}" data-t="${i}"><b>${esc(rangos(t.horas))}</b>${esc(t.nombre || 'Sin nombre')}<small>${esc(nom(t.consultorio_id))}${t.pagado ? '' : ' · <em>falta pagar</em>'}</small></button>`).join('') || '<span class="nada">Sin turnos</span>'}${l.length > 10 ? `<button class="tb-link" data-d="${d}">y ${l.length - 10} más</button>` : ''}${d >= hoy ? `<button class="mas" data-n="${d}">+ Agendar</button>` : ''}</div>`; }).join('')}</div>

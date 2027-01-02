@@ -3,6 +3,12 @@ import { saludoDe } from './tablero-dibujos.js';
 import { FIJO, activarCielo, alCambiarAncho, conGlobo, encabezado, num, quieto, subirNumeros } from './hoja-comun.js';
 import { crearSemana } from './hoja-semana.js';
 
+// Lo que avisa el supervisor de horas, arriba de la Agenda
+export function avisoSupervisor(mal, esc) {
+  if (!mal?.length) return '';
+  return `<article class="tb-card hy-todo hy-super"><div class="tb-cab"><h3>Supervisor de horas <b>${mal.length}</b></h3><button class="tb-link" data-super>Ver todo</button></div>
+    <p>Lo que se habló por WhatsApp y no coincide con la agenda.</p><div>${mal.slice(0, 3).map((x) => `<button data-acuerdo="${x.id}" class="${x.estado}"><em>${x.titulo}</em><strong>${esc(x.nombre)}</strong>${esc(x.cuando)}</button>`).join('')}</div></article>`;
+}
 // Junta las horas seguidas del mismo turno y deja los que todavía no terminaron
 export function turnosDe(filas, hoy, hora) {
   const g = new Map();
@@ -30,12 +36,14 @@ export function tramos(horas) {
 const ESTADO = { confirmada: ['Confirmada', 'pill-ok'], activo: ['Activo', 'pill-ok'], pendiente: ['Falta pagar', 'pill-alerta'], solicitud: ['Para confirmar', 'pill-alerta'], vencida: ['No pagó', 'pill-alerta'], vencido: ['No pagó', 'pill-alerta'], cancelada: ['Cancelada', 'pill-info'], cancelado: ['Cancelado', 'pill-info'], rechazado: ['Rechazado', 'pill-info'], baja: ['De baja', 'pill-info'] };
 
 export function crearHoy(todo) {
-  const { $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, sb, irA, verDia, cobrar, ofrecer, agendar, abrirDetalle, verDeuda, errorEn } = todo;
+  const { $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, sb, irA, verDia, cobrar, ofrecer, agendar, abrirDetalle, verDeuda, supervisor, errorEn } = todo;
   const pintarSemana = crearSemana(todo);
   let hora = null, filasHoy = [], visto = null, diaVisto = null, vista = 'hoy';
   const selector = () => `<div class="tb-vistas hy-vistas" role="group" aria-label="Qué querés ver">${[['hoy', 'Hoy'], ['esta', 'Esta semana'], ['proxima', 'Próxima semana']].map(([k, t]) => `<button data-vs="${k}" aria-pressed="${vista === k}">${t}</button>`).join('')}</div><div class="hy-acc"><button class="btn btn-acento hy-agendar">+ Agendar</button><button class="btn btn-borde" data-ac="bloquear">Bloquear horario</button><button class="btn btn-borde" data-ac="sinCobro">Días sin cobro</button><button class="btn btn-borde" data-ac="planilla">Planilla completa</button></div>`;
   const activarSelector = () => { $$('#hoja-hoy [data-ac]').forEach((b) => (b.onclick = () => (b.dataset.ac === 'planilla' ? irA('semana') : todo[b.dataset.ac]())));
     $('#hoja-hoy .hy-agendar').onclick = () => agendar({ fecha: vista === 'proxima' ? sumarDias(hoyAR(), 8 - diaSemana(hoyAR())) : vista === 'hoy' && diaVisto ? diaVisto : hoyAR() }); $$('#hoja-hoy [data-vs]').forEach((b) => (b.onclick = () => { if (vista !== b.dataset.vs) { vista = b.dataset.vs; pintar(); } })); };
+
+  const activarSupervisor = () => { $$('#hoja-hoy [data-acuerdo]').forEach((b) => (b.onclick = () => supervisor.abrir([Number(b.dataset.acuerdo)]))); const t = $('#hoja-hoy [data-super]'); if (t) t.onclick = () => irA('controles'); };
 
   // callado: se actualiza sola, sin avisar ni mover lo que se está mirando
   async function pintar(callado = false) {
@@ -44,14 +52,14 @@ export function crearHoy(todo) {
     const corrido = callado ? $('.hy-scroll')?.scrollLeft : null;
     const pedida = vista, nuevo = visto !== vista, listo = () => { visto = pedida; cont.classList.remove('tb-espera'); cont.classList.toggle('tb-entra', nuevo && !quieto()); };
     if (vista !== 'hoy') {
-      try { if (await pintarSemana(cont, { proxima: vista === 'proxima', selector: selector(), sigue: () => vista === pedida, nuevo, pesos })) { listo(); activarSelector(); } }
+      try { if (await pintarSemana(cont, { proxima: vista === 'proxima', selector: selector(), sigue: () => vista === pedida, nuevo, pesos })) { listo(); activarSelector(); activarSupervisor(); } }
       catch (err) { cont.classList.remove('tb-espera'); if (!callado) errorEn(null, err); }
       return;
     }
-    let S, P, A, K, V, X;
+    let S, P, A, K, V, X, W;
     try {
-      [S, P, A, K, V, X] = await Promise.all([llamar('tablero', { p_desde: hoy, p_hasta: hoy }), llamar('pendientes_cobro', {}), llamar('agenda', { p_desde: hoy, p_hasta: sumarDias(hoy, 7) }),
-        sb.from('comprobantes').select('id').eq('estado', 'pendiente').then((x) => x.data || []), llamar('vista_ejecutiva', { p_desde: hoy, p_hasta: hoy }), llamar('profesionales_accion', {})]);
+      [S, P, A, K, V, X, W] = await Promise.all([llamar('tablero', { p_desde: hoy, p_hasta: hoy }), llamar('pendientes_cobro', {}), llamar('agenda', { p_desde: hoy, p_hasta: sumarDias(hoy, 7) }),
+        sb.from('comprobantes').select('id').eq('estado', 'pendiente').then((x) => x.data || []), llamar('vista_ejecutiva', { p_desde: hoy, p_hasta: hoy }), llamar('profesionales_accion', {}), supervisor?.avisos()]);
     } catch (err) { cont.classList.remove('tb-espera'); return callado ? null : errorEn(null, err); }
     if (vista !== pedida) return;   // mientras cargaba eligió la semana
     listo();
@@ -70,7 +78,7 @@ export function crearHoy(todo) {
 
     cont.innerHTML = `
       ${encabezado({ hora: ahora, arriba: esc(fechaLarga(hoy)), titulo: `${saludoDe(ahora)}${st.yo?.nombre ? `, <br>${esc(st.yo.nombre)}` : ''}`, frase, botones: selector() })}
-      <div class="tb-grid">
+      <div class="tb-grid">${avisoSupervisor(W, esc)}
         <article class="tb-card hy-todo hy-reservas"><div class="tb-cab"><div><h3>Reservas</h3><p id="hy-frase"></p></div><div class="tb-vistas" id="hy-dias" role="group" aria-label="Qué día">${dias.map((d) => `<button data-d="${d}">${comoDia(d)}</button>`).join('')}</div></div>
           <div id="hy-grilla"></div>
           <div class="tb-aviso"><span id="hy-aquien"></span><button class="tb-negro" id="hy-ofrecer">Ofrecer por WhatsApp</button></div></article>
@@ -92,6 +100,7 @@ export function crearHoy(todo) {
       </div>`;
     activarCielo(cont);
     activarSelector();
+    activarSupervisor();
     $('#hy-cobrar').onclick = $('#hy-todos').onclick = () => verDeuda();
     $('#hy-comp').onclick = () => irA('pendientes');
     conGlobo('#hoja-hoy .hy-tira > div', (el) => { const n = ocupadosA(Number(el.dataset.h)); return [[n ? `${n} de ${cons.length}` : 'Todo libre', `a las ${el.dataset.h}:00`]]; });
