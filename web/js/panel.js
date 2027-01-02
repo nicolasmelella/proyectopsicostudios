@@ -2426,7 +2426,7 @@ function ofrecer({ titulo, texto, para }) {
   $('#of-wa').onclick = () => open(tel ? waLink(tel, $('#of-texto').value) : `https://wa.me/?text=${encodeURIComponent($('#of-texto').value)}`, '_blank', 'noopener');
   $('#of-copiar').onclick = async () => { try { await navigator.clipboard.writeText($('#of-texto').value); toast('Mensaje copiado'); } catch { $('#of-texto').select(); toast('Copialo desde el recuadro'); } };
 }
-const paraHojas = { $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, sb, irA, errorEn, ofrecer,
+const paraHojas = { $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, sb, irA, errorEn, ofrecer, agendar: modalNuevaReserva, abrirDetalle: (f) => abrirDetalle(f),
   cobrar: (x) => (x.tipo === 'fijo' ? detalleFijo(x.id, hoyAR()) : detalleReserva(x.id)),
   verDia: (f) => { st.fecha = f; irA('agenda'); } };
 tablero = crearTablero(paraHojas);

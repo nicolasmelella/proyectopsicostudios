@@ -1,7 +1,7 @@
 // Panel → Inicio → "Día a día": qué hay que hacer hoy. La semana está en hoja-semana.js y la otra hoja, "El negocio", en tablero.js.
 // Por ahora solo se ve en la demo.
 import { saludoDe } from './tablero-dibujos.js';
-import { activarCielo, alCambiarAncho, conGlobo, encabezado, num, quieto, subirNumeros } from './hoja-comun.js';
+import { FIJO, activarCielo, alCambiarAncho, conGlobo, encabezado, num, quieto, subirNumeros } from './hoja-comun.js';
 import { crearSemana } from './hoja-semana.js';
 
 // Junta las horas seguidas del mismo turno y deja los que todavía no terminaron
@@ -31,11 +31,11 @@ export function tramos(horas) {
 const ESTADO = { confirmada: ['Confirmada', 'pill-ok'], activo: ['Activo', 'pill-ok'], pendiente: ['Falta pagar', 'pill-alerta'], solicitud: ['Para confirmar', 'pill-alerta'], vencida: ['No pagó', 'pill-alerta'], vencido: ['No pagó', 'pill-alerta'], cancelada: ['Cancelada', 'pill-info'], cancelado: ['Cancelado', 'pill-info'], rechazado: ['Rechazado', 'pill-info'], baja: ['De baja', 'pill-info'] };
 
 export function crearHoy(todo) {
-  const { $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, sb, irA, verDia, cobrar, ofrecer, errorEn } = todo;
+  const { $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, sb, irA, verDia, cobrar, ofrecer, agendar, abrirDetalle, errorEn } = todo;
   const pintarSemana = crearSemana(todo);
-  let hora = null, filasHoy = [], visto = null, diaHueco = null, vista = 'hoy';
-  const selector = () => `<div class="tb-vistas hy-vistas" role="group" aria-label="Qué querés ver">${[['hoy', 'Hoy'], ['esta', 'Esta semana'], ['proxima', 'Próxima semana']].map(([k, t]) => `<button data-vs="${k}" aria-pressed="${vista === k}">${t}</button>`).join('')}</div>`;
-  const activarSelector = () => $$('#hoja-hoy [data-vs]').forEach((b) => (b.onclick = () => { if (vista !== b.dataset.vs) { vista = b.dataset.vs; pintar(); } }));
+  let hora = null, filasHoy = [], visto = null, diaVisto = null, vista = 'hoy';
+  const selector = () => `<div class="tb-vistas hy-vistas" role="group" aria-label="Qué querés ver">${[['hoy', 'Hoy'], ['esta', 'Esta semana'], ['proxima', 'Próxima semana']].map(([k, t]) => `<button data-vs="${k}" aria-pressed="${vista === k}">${t}</button>`).join('')}</div><button class="btn btn-acento hy-agendar">+ Agendar</button>`;
+  const activarSelector = () => { $('#hoja-hoy .hy-agendar').onclick = () => agendar({ fecha: vista === 'proxima' ? sumarDias(hoyAR(), 8 - diaSemana(hoyAR())) : vista === 'hoy' && diaVisto ? diaVisto : hoyAR() }); $$('#hoja-hoy [data-vs]').forEach((b) => (b.onclick = () => { if (vista !== b.dataset.vs) { vista = b.dataset.vs; pintar(); } })); };
 
   async function pintar() {
     const hoy = hoyAR(), ahora = horaAR(), cont = $('#hoja-hoy'), ab = Number(st.cfg.hora_apertura || 8), ci = Number(st.cfg.hora_cierre || 21);
@@ -59,16 +59,22 @@ export function crearHoy(todo) {
     filasHoy = A.filter((f) => f.fecha === hoy && !['liberado', 'solicitud'].includes(f.tipo));
     const ocupadosA = (h) => new Set(filasHoy.filter((f) => f.hora === h).map((f) => f.consultorio_id)).size;
     const horas = Array.from({ length: ci - ab }, (_, i) => ab + i);
-    // los dos próximos días abiertos con horas por delante (hoy incluido, desde la hora que viene)
-    const dias = []; for (let d = hoy; dias.length < 2 && d <= sumarDias(hoy, 4); d = sumarDias(d, 1)) if (diaSemana(d) !== 7 && !(d === hoy && Math.max(ab, ahora + 1) >= ci)) dias.push(d);
-    const comoDia = (d) => (d === hoy ? 'Hoy' : d === sumarDias(hoy, 1) ? 'Mañana' : DIAS[diaSemana(d)]);
+    // los seis próximos días abiertos (hoy incluido, si todavía no cerró)
+    const dias = []; for (let d = hoy; dias.length < 6 && d <= sumarDias(hoy, 7); d = sumarDias(d, 1)) if (diaSemana(d) !== 7 && !(d === hoy && ahora >= ci)) dias.push(d);
+    const comoDia = (d) => (d === hoy ? 'Hoy' : d === sumarDias(hoy, 1) ? 'Mañana' : `${DIAS_CORTOS[diaSemana(d)]} ${Number(d.slice(8))}`);
     const libresHoy = cerrado ? 0 : libresDe(A, hoy, cons, Math.max(ab, ahora + 1), ci).reduce((s, x) => s + x.libres.length, 0);
-    if (!dias.includes(diaHueco)) diaHueco = dias[0];
+    if (!dias.includes(diaVisto)) diaVisto = dias[0];
     const nec = [...P.items].sort((a, b) => (a.tipo === 'fijo') - (b.tipo === 'fijo') || b.falta - a.falta).slice(0, K.length ? 2 : 3);
 
     cont.innerHTML = `
       ${encabezado({ hora: ahora, arriba: esc(fechaLarga(hoy)), titulo: `${saludoDe(ahora)}${st.yo?.nombre ? `, <br>${esc(st.yo.nombre)}` : ''}`, frase, botones: selector() })}
       <div class="tb-grid">
+        <article class="tb-card hy-todo hy-reservas"><div class="tb-cab"><div><h3>Reservas</h3><p id="hy-frase"></p></div><div class="tb-vistas" id="hy-dias" role="group" aria-label="Qué día">${dias.map((d) => `<button data-d="${d}">${comoDia(d)}</button>`).join('')}</div></div>
+          <div id="hy-grilla"></div>
+          <div class="tb-aviso"><span id="hy-aquien"></span><button class="tb-negro" id="hy-ofrecer">Ofrecer por WhatsApp</button></div></article>
+        <article class="tb-card tb-ancha"><h3>Próximos turnos</h3><div id="hy-prox"></div></article>
+        <article class="tb-card tb-tipos tb-necesita"><div class="tb-cab"><h3>Te necesita <b>${P.items.length + K.length}</b></h3><button class="tb-link" id="hy-todos">Ver todo</button></div><div id="hy-nec"></div></article>
+
         <article class="tb-card tb-principal hy-principal"><h3>Entró hoy</h3><div class="tb-hero" data-sube="${S.cobrado}" data-pesos>${pesos(S.cobrado)}</div>
           <p>${S.cobros_por_persona.length ? S.cobros_por_persona.map((x) => `${esc(x.recibio || 'Sin asignar')} <strong>${pesos(x.monto)}</strong>`).join(' · ') : 'Todavía no se cargó ningún pago.'}</p>
           <div class="hy-tira" role="img" aria-label="Consultorios ocupados hora por hora">${horas.map((h) => { const n = ocupadosA(h); return `<div class="${h === ahora ? 'ya' : ''}" data-h="${h}"><span>${Array.from({ length: cons.length }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span><small>${h}</small></div>`; }).join('')}</div>
@@ -78,16 +84,9 @@ export function crearHoy(todo) {
         <button class="tb-card tb-kpi tb-boton" id="hy-cobrar"><h3>Falta cobrar</h3><div class="tb-v" data-sube="${P.total}" data-pesos>${pesos(P.total)}</div><p>${P.items.length} ${P.items.length === 1 ? 'pendiente' : 'pendientes'} · <u>ver quién</u></p></button>
         <button class="tb-card tb-kpi tb-boton" id="hy-comp"><h3>Comprobantes</h3><div class="tb-v" data-sube="${K.length}">${K.length}</div><p>${K.length ? 'Para revisar' : 'Nada para revisar'} · <u>ver pendientes</u></p></button>
 
-        <article class="tb-card tb-ancha"><div class="tb-cab"><div><h3>Huecos para llenar</h3><p id="hy-frase"></p></div><div class="tb-vistas" id="hy-dias" role="group" aria-label="Qué día">${dias.map((d) => `<button data-d="${d}">${comoDia(d)}</button>`).join('')}</div></div>
-          <div id="hy-huecos"></div>
-          <div class="tb-aviso"><span id="hy-aquien"></span><button class="tb-negro" id="hy-ofrecer">Ofrecer por WhatsApp</button></div></article>
-        <article class="tb-card tb-tipos tb-necesita"><div class="tb-cab"><h3>Te necesita <b>${P.items.length + K.length}</b></h3><button class="tb-link" id="hy-todos">Ver todo</button></div><div id="hy-nec"></div></article>
-
         <article class="tb-card tb-espacio"><h3>El espacio, hoy</h3><p>Encendido: ocupado. Mové la hora para ver el día.</p>
           <div id="hy-iso"></div><label class="tb-hora"><output id="hy-hora-t"></output><input type="range" id="hy-hora" min="${ab}" max="${ci - 1}" step="1" aria-label="Hora de hoy"></label></article>
-        <article class="tb-card tb-turnos"><h3>Próximos turnos</h3><div id="hy-prox"></div></article>
-
-        <article class="tb-card hy-todo"><h3>Lo último que entró</h3><p>Reservas y fijos nuevos</p><div class="hy-ultimas">${V.ultimas.length ? V.ultimas.slice(0, 6).map((u) => `<div class="tb-persona"><p><strong>${esc(u.nombre || 'Sin nombre')}</strong>${u.tipo === 'fijo' ? `Fijo · ${DIAS[u.dia]}` : esc(fechaLarga(u.fecha))} · ${esc(rangos(u.horas))}</p><span class="pill ${ESTADO[u.estado]?.[1] || 'pill-info'}">${esc(ESTADO[u.estado]?.[0] || u.estado)}</span></div>`).join('') : '<p class="tb-vacio">Todavía no entró ninguna.</p>'}</div></article>
+        <article class="tb-card tb-turnos"><h3>Lo último que entró</h3><p>Reservas y fijos nuevos</p><div class="hy-ultimas">${V.ultimas.length ? V.ultimas.slice(0, 6).map((u) => `<div class="tb-persona"><p><strong>${esc(u.nombre || 'Sin nombre')}</strong>${u.tipo === 'fijo' ? `Fijo · ${DIAS[u.dia]}` : esc(fechaLarga(u.fecha))} · ${esc(rangos(u.horas))}</p><span class="pill ${ESTADO[u.estado]?.[1] || 'pill-info'}">${esc(ESTADO[u.estado]?.[0] || u.estado)}</span></div>`).join('') : '<p class="tb-vacio">Todavía no entró ninguna.</p>'}</div></article>
       </div>`;
     activarCielo(cont);
     activarSelector();
@@ -95,22 +94,34 @@ export function crearHoy(todo) {
     $('#hy-comp').onclick = () => irA('pendientes');
     conGlobo('#hoja-hoy .hy-tira > div', (el) => { const n = ocupadosA(Number(el.dataset.h)); return [[n ? `${n} de ${cons.length}` : 'Todo libre', `a las ${el.dataset.h}:00`]]; });
 
-    // ---- huecos para llenar
-    const huecos = () => {
-      const d = diaHueco, l = d ? libresDe(A, d, cons, d === hoy ? Math.max(ab, ahora + 1) : ab, ci) : [], con = l.filter((x) => x.libres.length).map((x) => x.h), total = l.reduce((s, x) => s + x.libres.length, 0);
+    // ---- la grilla del día: se ve quién está y, tocando un lugar libre, se agenda
+    const grilla = () => {
+      const d = diaVisto, desde = d === hoy ? Math.max(ab, ahora + 1) : ab, l = d ? libresDe(A, d, cons, desde, ci) : [], con = l.filter((x) => x.libres.length).map((x) => x.h), total = l.reduce((s, x) => s + x.libres.length, 0);
+      const delDia = A.filter((f) => f.fecha === d), mapa = new Map(); delDia.forEach((f) => { const k = `${f.consultorio_id}|${f.hora}`; if (!mapa.has(k) || mapa.get(k).tipo === 'liberado') mapa.set(k, f); });
+      const idDe = (f) => f && [f.tipo, f.reserva_id, f.fijo_id, f.bloqueo_id].join('|'), nT = turnosDe(delDia, '', 0).length;
       $$('#hy-dias button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.d === d));
-      $('#hy-frase').innerHTML = total ? `${esc(fechaLarga(d))}: <strong>${num(total)} horas libres</strong>` : 'No quedan horas libres.';
-      $('#hy-huecos').innerHTML = `<div class="hy-mapa" style="--c:${horas.length}"><span></span>${horas.map((h) => `<small>${h}</small>`).join('')}${cons.map((c) => `<b>${esc(corto(c))}</b>${horas.map((h) => { const x = l.find((y) => y.h === h); return `<i class="${!x ? 'paso' : x.libres.includes(c.id) ? 'libre' : 'ocu'}" data-c="${c.id}" data-h="${h}"></i>`; }).join('')}`).join('')}</div>
-        <div class="tb-ley"><span><i class="h-l"></i>Libre</span><span><i class="h-o"></i>Ocupado</span>${d === hoy ? '<span><i class="h-p"></i>Ya pasó</span>' : ''}</div>`;
-      conGlobo('#hy-huecos i[data-h]', (el) => { const c = cons.find((x) => x.id === Number(el.dataset.c)); return [[c.nombre, ''], [`${el.dataset.h} a ${Number(el.dataset.h) + 1} hs`, el.classList.contains('libre') ? 'libre' : el.classList.contains('ocu') ? 'ocupado' : 'ya pasó']]; });
+      $('#hy-frase').innerHTML = d ? `${esc(fechaLarga(d))}: <strong>${nT} ${nT === 1 ? 'turno' : 'turnos'}</strong> y ${num(total)} horas libres. Tocá un lugar libre para agendar.` : 'No hay días abiertos cerca.';
+      const fila = (c, i) => { let t = `<b style="grid-row:${i + 2}"><span>${esc(c.nombre)}</span><abbr title="${esc(c.nombre)}">${esc(corto(c))}</abbr></b>`;
+        for (let k = 0; k < horas.length; k++) {
+          const h = horas[k], f = mapa.get(`${c.id}|${h}`), ya = h < desde, pos = (n) => `style="grid-row:${i + 2};grid-column:${k + 2} / span ${n}"`;
+          if (!f || f.tipo === 'liberado') { t += ya ? `<i ${pos(1)}></i>` : `<button class="libre" data-c="${c.id}" data-h="${h}" ${pos(1)} aria-label="Agendar ${esc(c.nombre)}, ${h} hs">+</button>`; continue; }
+          let n = 1; while (k + n < horas.length && idDe(mapa.get(`${c.id}|${h + n}`)) === idDe(f)) n++;
+          const turno = ['suelta', 'fijo'].includes(f.tipo), txt = turno ? f.nombre || 'Sin nombre' : f.tipo === 'solicitud' ? `${f.nombre || 'Fijo'}` : f.detalle || f.nombre || 'Bloqueado';
+          t += `<button class="t-${turno || f.tipo === 'solicitud' ? f.tipo : 'bloqueo'}" data-c="${c.id}" data-h="${h}" ${pos(n)}><strong>${esc(txt)}</strong>${turno ? (f.pagado ? '' : '<small>falta pagar</small>') : f.tipo === 'solicitud' ? '<small>para confirmar</small>' : ''}</button>`;
+          k += n - 1;
+        } return t; };
+      $('#hy-grilla').innerHTML = d ? `<div class="hy-scroll"><div class="hy-dia" style="--c:${horas.length}"><span></span>${horas.map((h, k) => `<small style="grid-column:${k + 2}" class="${d === hoy && h === ahora ? 'ya' : ''}">${h}</small>`).join('')}${cons.map(fila).join('')}</div></div>
+        <div class="tb-ley"><span><i style="background:${FIJO}"></i>Fijo</span><span><i style="background:#c43f78"></i>Flotante</span><span><i class="h-l"></i>Libre</span></div>` : '';
+      $$('#hy-grilla button').forEach((b) => (b.onclick = () => { const f = mapa.get(`${b.dataset.c}|${b.dataset.h}`); f ? abrirDetalle(f) : agendar({ consultorio: Number(b.dataset.c), fecha: d, horas: [Number(b.dataset.h)] }); }));
+      const sc = $('.hy-scroll'); if (sc && d === hoy) sc.scrollLeft = Math.max(0, $('.hy-dia small.ya')?.offsetLeft - 60 || 0);
       // a quién: primero quien suele venir ese día, después quien dejó de venir
       const gente = d ? [...X.candidatos_fijo.filter((x) => x.dia === diaSemana(d)), ...X.inactivos].map((x) => x.nombre).filter((n, i, t) => n && t.indexOf(n) === i).slice(0, 3) : [];
       $('#hy-aquien').innerHTML = gente.length ? `Podés ofrecérselas a <strong>${gente.map(esc).join(', ')}</strong>: suelen venir ese día o hace rato que no vienen.` : 'Mandalo a quien quieras o a un grupo.';
       const b = $('#hy-ofrecer'); b.disabled = !total;
       b.onclick = () => ofrecer({ titulo: 'Ofrecer las horas libres', texto: `¡Hola! En Psico Studios nos quedaron consultorios libres ${d === hoy ? 'hoy' : `el ${fechaLarga(d).toLowerCase()}`} ${tramos(con)} hs. ¿Querés que te guarde uno? Podés reservarlo directo acá: https://reservas.psicostudios.com` });
     };
-    $$('#hy-dias button').forEach((b) => (b.onclick = () => { diaHueco = b.dataset.d; huecos(); }));
-    huecos();
+    $$('#hy-dias button').forEach((b) => (b.onclick = () => { diaVisto = b.dataset.d; grilla(); }));
+    grilla();
 
     // ---- te necesita: primero los turnos que ya pasaron sin pagar, después los fijos; de mayor a menor
     $('#hy-nec').innerHTML = (K.length ? `<div class="tb-nota"><p><strong>${K.length} ${K.length === 1 ? 'comprobante' : 'comprobantes'} para revisar</strong>Subieron la captura de la transferencia</p><button class="tb-negro" data-k>Revisar</button></div>` : '')
@@ -124,7 +135,7 @@ export function crearHoy(todo) {
     $('#hy-prox').innerHTML = ts.length ? ts.map((t, i) => `<button class="tb-turno" data-i="${i}"><span class="tb-cu"><strong>${t.fecha === hoy ? 'Hoy' : t.fecha === sumarDias(hoy, 1) ? 'Mañana' : `${DIAS_CORTOS[diaSemana(t.fecha)]} ${fechaCorta(t.fecha)}`}</strong>${esc(rangos(t.horas))}</span>
         <span class="tb-qu"><strong>${esc(t.nombre || 'Sin nombre')}</strong>${esc(cons.find((c) => c.id === t.consultorio_id)?.nombre || '')}</span><span class="pill ${t.pagado ? 'pill-ok' : 'pill-alerta'}">${t.pagado ? '✓ Pagado' : 'Falta pagar'}</span></button>`).join('')
       : '<p class="suave">No hay turnos en los próximos 7 días.</p>';
-    $$('#hy-prox .tb-turno').forEach((b) => (b.onclick = () => verDia(ts[b.dataset.i].fecha)));
+    $$('#hy-prox .tb-turno').forEach((b) => (b.onclick = () => abrirDetalle(ts[b.dataset.i])));
     const sl = $('#hy-hora'); hora ??= Math.min(Number(sl.max), Math.max(Number(sl.min), horaAR())); sl.value = hora;
     const esp = () => { hora = Number(sl.value); espacio(cons, corto, diaSemana(hoy) === 7); };
     sl.oninput = esp; esp();
