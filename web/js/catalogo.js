@@ -27,12 +27,12 @@ export const INCLUYE = ['Wifi de alta velocidad', 'Aire acondicionado', 'Café y
 export const POLITICA = {
   horas: [
     'Se abona el 100% al reservar.',
-    'Si cancelás con más de 72 horas de anticipación, el importe te queda a favor para usar en otra reserva, con vigencia de dos meses.',
-    'Con menos de 72 horas no hay reintegro.',
+    'No se devuelve el dinero. Si no podés venir, reemplazás la hora por otro horario: hasta 48 horas antes y dos veces por mes.',
+    'Si el horario nuevo cuesta más, pagás la diferencia en el momento. Con menos de 48 horas ya no se puede cambiar.',
   ],
   fijo: [
     'El horario fijo se paga por mes, por adelantado, del 1 al 10 de cada mes.',
     'El horario queda reservado para vos todas las semanas: nadie más lo toma.',
   ],
-  corta: 'Si cancelás con más de 72 horas de anticipación, el importe te queda a favor por dos meses; con menos, no hay reintegro.',
+  corta: 'No se devuelve el dinero. Si no podés venir, reemplazás la hora por otro horario: hasta 48 horas antes y dos veces por mes.',
 };

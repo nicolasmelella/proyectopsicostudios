@@ -295,7 +295,7 @@ function pintarPreguntas() {
     ['¿Qué incluye el alquiler?', 'El consultorio con aire acondicionado, wifi de alta velocidad, café y snacks, y la recepción con sala de espera para tus pacientes.'],
     ['¿Cómo pago?', 'Por transferencia. En las reservas por horas se paga el total para confirmar: después de reservar mandás la captura por WhatsApp y te confirmamos.'],
     ['¿Qué es el horario fijo?', `El mismo día, horario y consultorio todas las semanas, con precio preferencial. Por la mañana va desde 1 hora; por la tarde, desde ${cfgN('min_horas_fijo_tarde', 2)} horas seguidas. Se paga por mes, del 1 al ${st.cfg.dia_limite_pago_fijo || 10}.`],
-    ['¿Puedo cancelar o cambiar una reserva?', `${POLITICA.horas.join(' ')} Para usarlo en otra reserva, escribinos por WhatsApp.`],
+    ['¿Puedo cancelar o cambiar una reserva?', `${POLITICA.horas.join(' ')} Para cambiarla, escribinos por WhatsApp.`],
     ['¿Están habilitados para obras sociales?', 'Sí, los consultorios están habilitados por el Ministerio de Salud y para obras sociales.'],
     ['¿Con cuánta anticipación puedo reservar?', `Online podés reservar hasta el ${fmax}. Para más adelante, escribinos.`],
     ['¿Qué horarios tienen?', `Lunes a sábados de ${apertura()} a ${cierre()} hs. Los domingos está cerrado.`],

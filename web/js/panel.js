@@ -299,7 +299,7 @@ $('#btn-letra').onclick = () => {
 // ================================================================ pestañas
 // 6 secciones; algunas tienen solapas (cada solapa es una vista de las de siempre)
 const GRUPOS = { inicio: ['inicio', 'numeros'], pendientes: esDemo() ? ['pendientes', 'controles'] : ['pendientes'],   // los controles, solo en la demo
-                 agenda: ['semana', 'agenda'], cobros: ['quien-pago', 'caja', 'fijos', 'costos'],
+                 agenda: ['semana', 'agenda'], cobros: esDemo() ? ['quien-pago', 'caja', 'fijos', 'costos'] : ['caja', 'fijos'],   // ídem
                  profesionales: ['profesionales'], ajustes: ['ajustes', 'asistente', 'equipo'] };
 const grupoDe = (tab) => Object.keys(GRUPOS).find((g) => GRUPOS[g].includes(tab)) || 'inicio';
 const ultimaVista = {};
@@ -2407,7 +2407,7 @@ setInterval(() => { if (!$('#app').classList.contains('oculto') && $('#modal').c
 
 asistente = crearAsistente({ sb, st, llamar, toast, errorEn, errorDeFuncion, preguntar });
 inicio = crearInicio({ sb, $, $$, irA, errorEn });
-if (!esDemo()) $('.subtabs[data-de="pendientes"]').remove();
+if (!esDemo()) { $('.subtabs[data-de="pendientes"]').remove(); $$('[data-tab="quien-pago"], [data-tab="costos"]').forEach((b) => b.remove()); }
 controlWa = crearControlWhatsapp({ $, $$, esc, rangos, fechaLarga, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, irA,
   abrirReserva: modalNuevaReserva, verDia: (f) => { st.fecha = f; irA('agenda'); } });
 controlSemana = crearControlSemanal({ $, $$, esc, pesos, rangos, fechaLarga, fechaCorta, DIAS, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, leerTodo,
