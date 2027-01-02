@@ -1,4 +1,4 @@
-// Panel → Inicio → "El negocio": facturación, gastos y comparación entre meses. La otra hoja, "Día a día", está en hoja-hoy.js. Usa las mismas cuentas que "Números" (función tablero de la base).
+// Panel → Inicio → "El negocio": facturación, gastos y comparación entre meses. La otra hoja, "Agenda", está en hoja-hoy.js. Usa las mismas cuentas que "Números" (función tablero de la base).
 // Por ahora solo se ve en la demo.
 import { barrasMes, columnas, diaVacio } from './tablero-horas.js';
 import { frasco, monedasDe } from './tablero-dibujos.js';
@@ -93,7 +93,7 @@ export function crearTablero({ $, $$, esc, pesos, rangos, fechaCorta, fechaLarga
           <ul class="tb-monedas"><li><i class="ll"></i>Cobrado <strong>${pesos(S.cobrado)}</strong> ${deMas ? '<small>incluye pagos de otros meses</small>' : ''}</li>${mo.vacias ? `<li><i class="va"></i>Alquilado, sin cobrar <small>con eso llegás al ${pct(S.valor / meta)}</small></li>` : ''}</ul>
           <div class="tb-meta"><p>Meta: <strong>${pesos(meta)}</strong>${!propia && C.valor ? ` <small>(igualar ${prev})</small>` : ''} <button class="tb-lapiz" id="tb-meta-ed">Cambiar</button></p>
             <form id="tb-meta-f" class="oculto"><label for="tb-meta-v">Objetivo de cobros por mes</label><input id="tb-meta-v" inputmode="numeric" autocomplete="off" value="${meta ? num(Math.round(meta)) : ''}"><button>Guardar</button></form><p>${fraseMeta}</p></div>
-          <div class="tb-frasco-c">${frasco(mo, `Cobrado: ${pct(meta ? S.cobrado / meta : 0)} de la meta`)}<strong>${pct(meta ? S.cobrado / meta : 0)}</strong><small>cobrado</small></div></article>
+          <div class="tb-frasco-c">${frasco(mo, `Cobrado: ${pct(meta ? S.cobrado / meta : 0)} de la meta`)}<strong>${meta && S.cobrado > meta ? '+100%' : pct(meta ? S.cobrado / meta : 0)}</strong><small>cobrado</small></div></article>
         <article class="tb-card tb-kpi"><h3>Ocupación</h3><div class="tb-v" data-sube="${Math.round(oc * 100)}" data-fin="%">${pct(oc)}</div><p>${contra(oc, ocC, pct, true)}</p><div class="tb-mini" data-mini="oc"></div></article>
         <article class="tb-card tb-kpi"><h3>Horas alquiladas</h3><div class="tb-v" data-sube="${S.horas}">${num(S.horas)}</div><p>${contra(S.horas, C.horas, (n) => `${num(n)} h`)}</p><div class="tb-mini" data-mini="horas"></div></article>
         <article class="tb-card tb-kpi"><h3>Profesionales</h3><div class="tb-v" data-sube="${S.n_profesionales}">${S.n_profesionales}</div><p>${mayus(prev)}: ${C.n_profesionales}</p><div class="tb-mini" data-mini="prof"></div></article>

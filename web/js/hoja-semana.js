@@ -1,4 +1,4 @@
-// Panel → Inicio → "Día a día" → "Esta semana" y "Próxima semana": ocupación, lugares libres y agenda.
+// Panel → Inicio → "Agenda" → "Esta semana" y "Próxima semana": ocupación, lugares libres y agenda.
 import { FIJO, FLOTANTE, activarCielo, conGlobo, encabezado, num, pct, subirNumeros } from './hoja-comun.js';
 import { libresDe, tramos, turnosDe } from './hoja-hoy.js';
 
@@ -10,7 +10,7 @@ export function franjasVacias(dias, corte) {
   })).filter((x) => x.libres).sort((a, b) => b.parte - a.parte || a.d.localeCompare(b.d));
 }
 
-export function crearSemana({ $, $$, esc, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, irA, verDia, ofrecer, agendar, abrirDetalle }) {
+export function crearSemana({ $, $$, esc, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, verDeuda, verDia, ofrecer, agendar, abrirDetalle }) {
   // Devuelve false si mientras cargaba se eligió otra vista
   return async function pintarSemana(cont, { proxima, selector, sigue, nuevo, pesos }) {
     const hoy = hoyAR(), ahora = horaAR(), ab = Number(st.cfg.hora_apertura || 8), ci = Number(st.cfg.hora_cierre || 21);
@@ -62,7 +62,7 @@ export function crearSemana({ $, $$, esc, rangos, fechaCorta, fechaLarga, DIAS, 
       if (b.classList.contains('paso') || !libre) return verDia(b.dataset.d);   // pasado o lleno: se mira el día
       agendar({ consultorio: libre, fecha: b.dataset.d, horas: [h] });
     }));
-    $('#se-cobrar').onclick = () => irA('quien-pago');
+    $('#se-cobrar').onclick = () => verDeuda();
     $$('#se-vacias [data-i]').forEach((b) => (b.onclick = () => { const x = vacias[b.dataset.i];
       ofrecer({ titulo: 'Ofrecer las horas libres', texto: `¡Hola! En Psico Studios nos quedaron consultorios libres el ${fechaLarga(x.d).toLowerCase()} ${tramos(x.horas)} hs. ¿Querés que te guarde uno? Podés reservarlo directo acá: https://reservas.psicostudios.com` }); }));
     conGlobo('#hoja-hoy .se-mapa button', (el) => [[`${cons.length - el.dataset.o} de ${cons.length} libres`, ''], [`${DIAS[diaSemana(el.dataset.d)]}`, `de ${el.dataset.h} a ${Number(el.dataset.h) + 1} hs`]]);

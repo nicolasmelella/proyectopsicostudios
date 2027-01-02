@@ -1,5 +1,4 @@
-// Panel → Inicio → "Día a día": qué hay que hacer hoy. La semana está en hoja-semana.js y la otra hoja, "El negocio", en tablero.js.
-// Por ahora solo se ve en la demo.
+// Panel → Inicio → "Agenda": agendar y ver las reservas. La semana está en hoja-semana.js y la otra hoja, "El negocio", en tablero.js.
 import { saludoDe } from './tablero-dibujos.js';
 import { FIJO, activarCielo, alCambiarAncho, conGlobo, encabezado, num, quieto, subirNumeros } from './hoja-comun.js';
 import { crearSemana } from './hoja-semana.js';
@@ -31,26 +30,29 @@ export function tramos(horas) {
 const ESTADO = { confirmada: ['Confirmada', 'pill-ok'], activo: ['Activo', 'pill-ok'], pendiente: ['Falta pagar', 'pill-alerta'], solicitud: ['Para confirmar', 'pill-alerta'], vencida: ['No pagó', 'pill-alerta'], vencido: ['No pagó', 'pill-alerta'], cancelada: ['Cancelada', 'pill-info'], cancelado: ['Cancelado', 'pill-info'], rechazado: ['Rechazado', 'pill-info'], baja: ['De baja', 'pill-info'] };
 
 export function crearHoy(todo) {
-  const { $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, sb, irA, verDia, cobrar, ofrecer, agendar, abrirDetalle, errorEn } = todo;
+  const { $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, sb, irA, verDia, cobrar, ofrecer, agendar, abrirDetalle, verDeuda, errorEn } = todo;
   const pintarSemana = crearSemana(todo);
   let hora = null, filasHoy = [], visto = null, diaVisto = null, vista = 'hoy';
-  const selector = () => `<div class="tb-vistas hy-vistas" role="group" aria-label="Qué querés ver">${[['hoy', 'Hoy'], ['esta', 'Esta semana'], ['proxima', 'Próxima semana']].map(([k, t]) => `<button data-vs="${k}" aria-pressed="${vista === k}">${t}</button>`).join('')}</div><button class="btn btn-acento hy-agendar">+ Agendar</button>`;
-  const activarSelector = () => { $('#hoja-hoy .hy-agendar').onclick = () => agendar({ fecha: vista === 'proxima' ? sumarDias(hoyAR(), 8 - diaSemana(hoyAR())) : vista === 'hoy' && diaVisto ? diaVisto : hoyAR() }); $$('#hoja-hoy [data-vs]').forEach((b) => (b.onclick = () => { if (vista !== b.dataset.vs) { vista = b.dataset.vs; pintar(); } })); };
+  const selector = () => `<div class="tb-vistas hy-vistas" role="group" aria-label="Qué querés ver">${[['hoy', 'Hoy'], ['esta', 'Esta semana'], ['proxima', 'Próxima semana']].map(([k, t]) => `<button data-vs="${k}" aria-pressed="${vista === k}">${t}</button>`).join('')}</div><div class="hy-acc"><button class="btn btn-acento hy-agendar">+ Agendar</button><button class="btn btn-borde" data-ac="bloquear">Bloquear horario</button><button class="btn btn-borde" data-ac="sinCobro">Días sin cobro</button><button class="btn btn-borde" data-ac="planilla">Planilla completa</button></div>`;
+  const activarSelector = () => { $$('#hoja-hoy [data-ac]').forEach((b) => (b.onclick = () => (b.dataset.ac === 'planilla' ? irA('semana') : todo[b.dataset.ac]())));
+    $('#hoja-hoy .hy-agendar').onclick = () => agendar({ fecha: vista === 'proxima' ? sumarDias(hoyAR(), 8 - diaSemana(hoyAR())) : vista === 'hoy' && diaVisto ? diaVisto : hoyAR() }); $$('#hoja-hoy [data-vs]').forEach((b) => (b.onclick = () => { if (vista !== b.dataset.vs) { vista = b.dataset.vs; pintar(); } })); };
 
-  async function pintar() {
+  // callado: se actualiza sola, sin avisar ni mover lo que se está mirando
+  async function pintar(callado = false) {
     const hoy = hoyAR(), ahora = horaAR(), cont = $('#hoja-hoy'), ab = Number(st.cfg.hora_apertura || 8), ci = Number(st.cfg.hora_cierre || 21);
-    if (!visto) cont.innerHTML = '<div class="cargando">Cargando…</div>'; else cont.classList.add('tb-espera');
+    if (!visto) cont.innerHTML = '<div class="cargando">Cargando…</div>'; else if (!callado) cont.classList.add('tb-espera');
+    const corrido = callado ? $('.hy-scroll')?.scrollLeft : null;
     const pedida = vista, nuevo = visto !== vista, listo = () => { visto = pedida; cont.classList.remove('tb-espera'); cont.classList.toggle('tb-entra', nuevo && !quieto()); };
     if (vista !== 'hoy') {
       try { if (await pintarSemana(cont, { proxima: vista === 'proxima', selector: selector(), sigue: () => vista === pedida, nuevo, pesos })) { listo(); activarSelector(); } }
-      catch (err) { cont.classList.remove('tb-espera'); errorEn(null, err); }
+      catch (err) { cont.classList.remove('tb-espera'); if (!callado) errorEn(null, err); }
       return;
     }
     let S, P, A, K, V, X;
     try {
       [S, P, A, K, V, X] = await Promise.all([llamar('tablero', { p_desde: hoy, p_hasta: hoy }), llamar('pendientes_cobro', {}), llamar('agenda', { p_desde: hoy, p_hasta: sumarDias(hoy, 7) }),
         sb.from('comprobantes').select('id').eq('estado', 'pendiente').then((x) => x.data || []), llamar('vista_ejecutiva', { p_desde: hoy, p_hasta: hoy }), llamar('profesionales_accion', {})]);
-    } catch (err) { cont.classList.remove('tb-espera'); return errorEn(null, err); }
+    } catch (err) { cont.classList.remove('tb-espera'); return callado ? null : errorEn(null, err); }
     if (vista !== pedida) return;   // mientras cargaba eligió la semana
     listo();
     const cons = st.consultorios.filter((c) => c.activo), corto = (c) => c.nombre.replace(/^Consultorio\s*/i, 'C'), cerrado = diaSemana(hoy) === 7;
@@ -90,7 +92,7 @@ export function crearHoy(todo) {
       </div>`;
     activarCielo(cont);
     activarSelector();
-    $('#hy-cobrar').onclick = $('#hy-todos').onclick = () => irA('quien-pago');
+    $('#hy-cobrar').onclick = $('#hy-todos').onclick = () => verDeuda();
     $('#hy-comp').onclick = () => irA('pendientes');
     conGlobo('#hoja-hoy .hy-tira > div', (el) => { const n = ocupadosA(Number(el.dataset.h)); return [[n ? `${n} de ${cons.length}` : 'Todo libre', `a las ${el.dataset.h}:00`]]; });
 
@@ -139,6 +141,7 @@ export function crearHoy(todo) {
     const sl = $('#hy-hora'); hora ??= Math.min(Number(sl.max), Math.max(Number(sl.min), horaAR())); sl.value = hora;
     const esp = () => { hora = Number(sl.value); espacio(cons, corto, diaSemana(hoy) === 7); };
     sl.oninput = esp; esp();
+    if (corrido != null && $('.hy-scroll')) $('.hy-scroll').scrollLeft = corrido;
     if (nuevo) subirNumeros(cont, pesos);
   }
 

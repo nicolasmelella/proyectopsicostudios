@@ -41,14 +41,14 @@ const st = {
   equipo: [],
   precios: [],
   yo: null,
-  tab: esDemo() ? 'hoy' : 'inicio',
+  tab: 'hoy',
 };
 
 // ================================================================ utilidades
 function toast(msg, accion) {
   document.querySelectorAll('.toast').forEach((x) => x.remove());
   const t = document.createElement('div');
-  t.className = 'toast';
+  t.className = 'toast'; t.desde = Date.now();
   t.setAttribute('role', 'status');
   t.textContent = msg;
   if (accion) {
@@ -73,6 +73,8 @@ async function llamar(fn, params, okMsg) {
 }
 
 function abrirModal(html) {
+  // un aviso de antes no puede tapar los botones del formulario (pasaba en el celular)
+  document.querySelectorAll('.toast').forEach((t) => { if (Date.now() - t.desde > 1500) t.remove(); });
   $('#modal-cuerpo').innerHTML = html;
   $('#modal').classList.remove('oculto');
   document.body.style.overflow = 'hidden';
@@ -300,19 +302,20 @@ $('#btn-letra').onclick = () => {
 
 // ================================================================ pestañas
 // 6 secciones; algunas tienen solapas (cada solapa es una vista de las de siempre)
-const GRUPOS = { inicio: esDemo() ? ['hoy', 'tablero', 'numeros'] : ['inicio', 'numeros'],   // en la demo, dos hojas: "Día a día" y "El negocio"; los números quedan como detalle
+const GRUPOS = { inicio: ['hoy', 'semana', 'agenda', 'tablero', 'numeros'],   // dos hojas: "Agenda" (con la planilla adentro) y "El negocio" (con los números adentro)
                  pendientes: esDemo() ? ['pendientes', 'controles'] : ['pendientes'],   // los controles, solo en la demo
-                 agenda: ['semana', 'agenda'], cobros: esDemo() ? ['quien-pago', 'caja', 'fijos', 'costos'] : ['caja', 'fijos'],   // ídem
+                 cobros: esDemo() ? ['quien-pago', 'caja', 'fijos', 'costos'] : ['caja', 'fijos'],   // ídem
                  profesionales: ['profesionales'], ajustes: ['ajustes', 'asistente', 'equipo'] };
 const grupoDe = (tab) => Object.keys(GRUPOS).find((g) => GRUPOS[g].includes(tab)) || 'inicio';
 const ultimaVista = {};
+const DENTRO_DE = { numeros: 'tablero', semana: 'hoy', agenda: 'hoy' };   // vistas de detalle: qué hoja queda marcada
 function irA(tab) {
   st.tab = tab;
   const g = grupoDe(tab);
-  ultimaVista[g] = tab;
+  ultimaVista[g] = DENTRO_DE[tab] || tab;
   $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.grupo === g));
-  $$('[data-de]').forEach((n) => n.classList.toggle('oculto', n.dataset.de !== g));
-  $$('.subtabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === (esDemo() && tab === 'numeros' ? 'tablero' : tab)));
+  $$('[data-de]').forEach((n) => n.classList.toggle('oculto', n.dataset.de !== g && !(n.dataset.de === 'agenda' && DENTRO_DE[tab] === 'hoy')));
+  $$('.subtabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab || b.dataset.tab === DENTRO_DE[tab]));
   $$('[data-vista]').forEach((s) => s.classList.toggle('oculto', s.dataset.vista !== tab));
   ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, hoy: () => hojaHoy.pintar(), tablero: () => tablero.pintar(), numeros: pintarNumeros, caja: pintarCaja, 'quien-pago': () => quienPago.pintar(), costos: () => costos.pintar(), controles: () => { controlSemana.pintar(); controlWa.pintar(); }, agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
 }
@@ -2410,8 +2413,11 @@ setInterval(() => { if (!$('#app').classList.contains('oculto') && $('#modal').c
 
 asistente = crearAsistente({ sb, st, llamar, toast, errorEn, errorDeFuncion, preguntar });
 inicio = crearInicio({ sb, $, $$, irA, errorEn });
-if (!esDemo()) { $('.subtabs[data-de="pendientes"]').remove(); $$('[data-tab="quien-pago"], [data-tab="costos"], [data-tab="tablero"], [data-tab="hoy"]').forEach((b) => b.remove()); }
-else { $$('[data-tab="inicio"], .subtabs [data-tab="numeros"]').forEach((b) => b.remove()); const v = $('[data-vista="numeros"]'); v.classList.add('hoja'); v.insertAdjacentHTML('afterbegin', '<button class="btn btn-borde btn-chico" id="nu-volver">◀ Volver a El negocio</button>'); $('#nu-volver').onclick = () => irA('tablero'); }
+if (!esDemo()) { $('.subtabs[data-de="pendientes"]').remove(); $$('[data-tab="quien-pago"], [data-tab="costos"]').forEach((b) => b.remove()); }
+{ $$('[data-tab="inicio"], .subtabs [data-tab="numeros"]').forEach((b) => b.remove()); const v = $('[data-vista="numeros"]'); v.classList.add('hoja'); v.insertAdjacentHTML('afterbegin', '<button class="btn btn-borde btn-chico" id="nu-volver">◀ Volver a El negocio</button>'); $('#nu-volver').onclick = () => irA('tablero');
+  // una sola agenda: la de antes queda adentro, como "Planilla completa"
+  $('.tabs [data-grupo="agenda"]').hidden = true; $$('[data-vista="semana"], [data-vista="agenda"]').forEach((x) => x.classList.add('hoja'));
+  $('.fila-sub[data-de="agenda"]').insertAdjacentHTML('afterbegin', '<button class="btn btn-borde btn-chico" id="ag-volver">◀ Volver a Agenda</button>'); $('#ag-volver').onclick = () => irA('hoy'); }
 controlWa = crearControlWhatsapp({ $, $$, esc, rangos, fechaLarga, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, irA,
   abrirReserva: modalNuevaReserva, verDia: (f) => { st.fecha = f; irA('agenda'); } });
 controlSemana = crearControlSemanal({ $, $$, esc, pesos, rangos, fechaLarga, fechaCorta, DIAS, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, leerTodo,
@@ -2426,11 +2432,25 @@ function ofrecer({ titulo, texto, para }) {
   $('#of-wa').onclick = () => open(tel ? waLink(tel, $('#of-texto').value) : `https://wa.me/?text=${encodeURIComponent($('#of-texto').value)}`, '_blank', 'noopener');
   $('#of-copiar').onclick = async () => { try { await navigator.clipboard.writeText($('#of-texto').value); toast('Mensaje copiado'); } catch { $('#of-texto').select(); toast('Copialo desde el recuadro'); } };
 }
-const paraHojas = { $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, sb, irA, errorEn, ofrecer, agendar: modalNuevaReserva, abrirDetalle: (f) => abrirDetalle(f),
+// Quién debe: la lista de "Quién pagó" (por ahora, solo en la demo) o la de pendientes de cobro de Números
+async function verDeuda() {
+  if (esDemo()) return irA('quien-pago');
+  irA('numeros');
+  const el = $('#nu-pendientes');
+  for (let i = 0; i < 40 && !el.childElementCount; i++) await new Promise((r) => setTimeout(r, 100));
+  el.closest('article').scrollIntoView({ block: 'start' });
+}
+const paraHojas = { verDeuda, $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, sb, irA, errorEn, ofrecer, agendar: modalNuevaReserva, bloquear: () => $('#btn-bloquear').click(), sinCobro: () => $('#btn-sin-cobro').click(), abrirDetalle: (f) => abrirDetalle(f),
   cobrar: (x) => (x.tipo === 'fijo' ? detalleFijo(x.id, hoyAR()) : detalleReserva(x.id)),
   verDia: (f) => { st.fecha = f; irA('agenda'); } };
 tablero = crearTablero(paraHojas);
 hojaHoy = crearHoy(paraHojas);
+// La agenda abierta se pone al día sola: si reserva otra persona (del equipo o por la web), se ve sin recargar
+function ponerAlDia() {
+  if (st.tab === 'hoy' && !document.hidden && $('#hoja-hoy').offsetParent && $('#modal').classList.contains('oculto')) hojaHoy.pintar(true);
+}
+setInterval(ponerAlDia, 45000);
+addEventListener('focus', ponerAlDia);
 quienPago = crearQuienPago({ $, $$, esc, pesos, rangos, fechaCorta, DIAS, DIAS_CORTOS, sb, st, hoyAR, sumarDias, errorEn, leerTodo, waLink, primerNombre,
   cobrarReserva: detalleReserva, cobrarFijos: modalCobroFijos });
 
