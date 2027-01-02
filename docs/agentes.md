@@ -89,6 +89,8 @@ entiende con reglas, no con IA.
   si estaba con otro nombre, lo resuelve el equipo; si no estaba, es una cuenta nueva y arranca vacía. No tiene acceso al
   panel del equipo. Necesita la línea de WhatsApp conectada.
 - **Ya cargados sin celular:** en el sistema real, una cuenta nueva con el nombre de alguien ya cargado la tiene que unir el equipo.
+- **Quién confirma:** la reserva flotante es directa, también para alguien nuevo. El horario fijo es un pedido: lo confirma el
+  equipo y recién después se paga el primer mes. (La web pública hoy es distinta: el fijo se activa al pagarlo.)
 - **Color:** azul es fijo y rosa es flotante, en todas las listas.
 - **Arranque interno:** la página no tiene ningún link desde la web pública. Primero la usa y la prueba el equipo.
 - Cancelar es aparte y no cambió: más de 72 horas, saldo a favor por dos meses; menos, sin reintegro.

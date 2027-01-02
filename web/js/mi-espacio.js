@@ -63,7 +63,7 @@ const pasadas = () => st.reservas.filter((r) => r.estado !== 'cancelada' && r.fe
 // Fijo = su lugar todas las semanas. Flotante = una reserva por día y hora. Cada uno con su color en toda la página.
 const pillTipo = (r) => (r.tipo === 'fijo' ? '<span class="tipo fijo">Fijo</span>' : '<span class="tipo flotante">Flotante</span>');
 function semanasFijo(n) {
-  const f = st.fijo, l = []; if (!f) return l;
+  const f = st.fijo, l = []; if (!f || f.estado === 'pedido') return l;   // hasta que el equipo confirma, todavía no es suyo
   for (let d = proximoDia(f.dia, hoyAR()); l.length < n; d = sumarDias(d, 7)) if (d >= f.desde) l.push({ tipo: 'fijo', fecha: d, horas: f.horas, cons: f.cons, estado: f.estado, noVoy: f.noVoy.includes(d) });
   return l;
 }
@@ -107,7 +107,7 @@ function pintarCabecera() {
   const p = agenda().find((r) => !r.noVoy);
   $('#proxima').innerHTML = p ? `<div class="tarjeta proxima tipo-${p.tipo || 'flotante'}"><img src="${foto(p.cons)}" alt="">
       <div class="txt">${pillTipo(p)} <small class="suave">Tu próxima reserva</small><div style="font:700 1.05rem var(--f-tit)">${esc(fechaLarga(p.fecha))} · ${esc(rangos(p.horas))}</div>
-        <div class="suave">${esc(nombreC(p.cons))} · ${pillEstado(p)}</div></div>
+        <div class="suave">${esc(nombreC(p.cons))} · ${p.tipo && p.estado === 'pendiente' ? '<span class="pill alerta">Falta pagar el mes</span>' : pillEstado(p)}</div></div>
       <button class="btn btn-borde btn-chico" data-ir="reservas">Ver mis reservas</button></div>`
     : `<p class="suave" style="margin:4px 0 14px">${yo.nueva ? 'Tu cuenta ya está lista. ' : ''}Podés alquilar de dos maneras:</p><div class="modos">
       <div class="tarjeta tipo-flotante"><span class="tipo flotante">Flotante</span><p>Reservás un día y una hora cuando lo necesitás. Se paga cada reserva.</p><button class="btn btn-rosa btn-chico" data-ir="reservar">Reservar una hora</button></div>
@@ -200,7 +200,7 @@ function confirmarReserva(f, hs, c, despues) {
 function pintarReservas() {
   const prox = agenda(), pas = pasadas();
   const fila = (r, acciones) => `<div class="fila tipo-${r.tipo || 'flotante'}"><img src="${foto(r.cons)}" alt="">
-    <div class="txt">${pillTipo(r)} <strong>${esc(fechaLarga(r.fecha))} · ${esc(rangos(r.horas))}</strong><br><span class="suave">${esc(nombreC(r.cons))}${r.precio ? ` · ${pesos(r.precio)}` : ''}</span> ${r.noVoy ? '<span class="pill alerta">Esta semana no venís</span>' : r.tipo ? (r.estado === 'pagada' ? '<span class="pill ok">Mes pago</span>' : '<span class="pill alerta">Falta confirmar el pago del mes</span>') : acciones ? pillEstado(r) : ''}</div>
+    <div class="txt">${pillTipo(r)} <strong>${esc(fechaLarga(r.fecha))} · ${esc(rangos(r.horas))}</strong><br><span class="suave">${esc(nombreC(r.cons))}${r.precio ? ` · ${pesos(r.precio)}` : ''}</span> ${r.noVoy ? '<span class="pill alerta">Esta semana no venís</span>' : r.tipo ? (r.estado === 'pagada' ? '<span class="pill ok">Mes pago</span>' : r.estado === 'revision' ? '<span class="pill info">Comprobante en revisión</span>' : '<span class="pill alerta">Falta pagar el mes</span>') : acciones ? pillEstado(r) : ''}</div>
     <div class="acc">${acciones || ''}</div></div>`;
   const porMes = new Map();
   for (const r of pas) { const m = r.fecha.slice(0, 7); if (!porMes.has(m)) porMes.set(m, []); porMes.get(m).push(r); }
@@ -322,10 +322,27 @@ function cuentaFijo(dia, horas, desde) {
 }
 async function pintarFijo() {
   const cont = $('#mi-fijo');
+  if (st.fijo?.estado === 'pedido') {
+    const f = st.fijo, c = cuentaFijo(f.dia, f.horas, f.desde);
+    cont.innerHTML = `<div class="tarjeta tipo-fijo"><span class="tipo fijo">Fijo</span> <span class="pill info">Esperando que lo confirmemos</span>
+        <h2 style="margin:8px 0 2px;font-size:1.3rem">Todos los ${DIAS_PL[f.dia]} · ${esc(rangos(f.horas))}</h2>
+        <p class="suave" style="margin:0">${esc(nombreC(f.cons))} · ${pesos(c.semanal)} por semana · desde el ${esc(fechaLarga(f.desde).toLowerCase())}</p>
+        <p class="nota ok">Recibimos tu pedido. Te avisamos por WhatsApp cuando esté confirmado. <strong>Todavía no tenés que pagar nada.</strong></p>
+        <button class="btn btn-borde btn-chico" id="fijo-cancelar">Cancelar el pedido</button></div>
+      <div class="ac-mail"><small>Demo: lo que harían ustedes desde el panel</small><br><button class="lnk" id="fijo-aprobar">Confirmar este horario fijo</button></div>`;
+    $('#fijo-cancelar').onclick = () => { st.fijo = null; toast('Pedido cancelado.'); refrescar(); };
+    $('#fijo-aprobar').onclick = () => {
+      // Recién acá las reservas sueltas de ese mismo horario pasan al fijo, y lo ya pagado queda a favor
+      const { sueltas, aCuenta } = sueltasDelFijo(f);
+      sueltas.forEach((r) => { r.estado = 'cancelada'; }); st.saldo += aCuenta;
+      f.estado = 'pendiente'; toast('Horario fijo confirmado. Falta pagar el primer mes.'); refrescar();
+    };
+    return;
+  }
   if (st.fijo) {
     const f = st.fijo, c = cuentaFijo(f.dia, f.horas, f.desde);
     const semanas = []; for (let d = proximoDia(f.dia, hoyAR()); semanas.length < 4; d = sumarDias(d, 7)) if (d >= f.desde) semanas.push(d);
-    cont.innerHTML = `<div class="tarjeta tipo-fijo"><span class="tipo fijo">Fijo</span> ${f.estado === 'pagada' ? '<span class="pill ok">Activo</span>' : '<span class="pill info">Pedido recibido · se activa cuando confirmemos el pago del primer mes</span>'}
+    cont.innerHTML = `<div class="tarjeta tipo-fijo"><span class="tipo fijo">Fijo</span> ${f.estado === 'pagada' ? '<span class="pill ok">Activo</span>' : f.estado === 'revision' ? '<span class="pill info">Confirmado · revisando tu comprobante</span>' : '<span class="pill alerta">Confirmado · falta pagar el primer mes</span>'}
         <h2 style="margin:8px 0 2px;font-size:1.3rem">Todos los ${DIAS_PL[f.dia]} · ${esc(rangos(f.horas))}</h2>
         <p class="suave" style="margin:0">${esc(nombreC(f.cons))} · ${pesos(c.semanal)} por semana · desde el ${esc(fechaLarga(f.desde).toLowerCase())}</p>
         <div class="numeros"><div><small>Este mes</small><b>${pesos(f.mesTotal)}</b></div><div><small>Pagado</small><b>${pesos(f.mesPagado)}</b></div>
@@ -375,25 +392,23 @@ async function pintarFijo() {
     $('#fj-ok')?.addEventListener('click', () => confirmarFijo(d, hs, c));
   };
 }
-function confirmarFijo(dia, horas, cons) {
-  const desde = proximoDia(dia), c = cuentaFijo(dia, horas, desde);
+function sueltasDelFijo({ dia, horas, cons, desde }) {
   const sueltas = proximas().filter((r) => diaSemana(r.fecha) === dia && r.cons === cons && r.horas.join() === horas.join() && r.fecha >= desde);
-  const aCuenta = sueltas.filter((r) => r.estado !== 'pendiente').reduce((t, r) => t + r.precio - (r.falta || 0), 0);
-  abrir(`<h2>Tu horario fijo</h2>
-    <p style="margin:0"><strong>Todos los ${DIAS_PL[dia]} · ${esc(rangos(horas))}</strong> · ${esc(nombreC(cons))}</p>
+  return { sueltas, aCuenta: sueltas.filter((r) => r.estado !== 'pendiente').reduce((t, r) => t + r.precio - (r.falta || 0), 0) };
+}
+// El fijo es un pedido: lo confirma el equipo y recién después se paga. La reserva flotante, en cambio, es directa.
+function confirmarFijo(dia, horas, cons) {
+  const desde = proximoDia(dia), c = cuentaFijo(dia, horas, desde), { sueltas, aCuenta } = sueltasDelFijo({ dia, horas, cons, desde });
+  abrir(`<h2>Pedir horario fijo</h2>
+    <p style="margin:0"><span class="tipo fijo">Fijo</span> <strong>Todos los ${DIAS_PL[dia]} · ${esc(rangos(horas))}</strong> · ${esc(nombreC(cons))}</p>
     <p class="suave" style="margin:4px 0 0">Empieza el ${esc(fechaLarga(desde).toLowerCase())}. ${pesos(c.semanal)} por semana.</p>
-    ${sueltas.length ? `<p class="nota ok">Tus ${sueltas.length} ${sueltas.length === 1 ? 'reserva suelta' : 'reservas sueltas'} en ese horario pasan al fijo${aCuenta ? ` y lo que pagaste (${pesos(aCuenta)}) queda a favor` : ''}.</p>` : ''}
-    <p style="margin:10px 0 0">Primer mes (${c.semanas} ${c.semanas === 1 ? 'semana' : 'semanas'}):</p>
-    ${bloquePago(Math.max(0, c.primerMes))}
-    <p class="nota alerta">Queda activo cuando se paga el primer mes. Después se paga por mes, del 1 al 10.</p>
-    <button class="btn btn-azul btn-bloque" id="ok">Confirmar horario fijo</button>`);
+    ${sueltas.length ? `<p class="nota ok">Cuando lo confirmemos, ${sueltas.length === 1 ? 'tu reserva suelta' : `tus ${sueltas.length} reservas sueltas`} en ese horario ${sueltas.length === 1 ? 'pasa' : 'pasan'} al fijo${aCuenta ? ` y lo que pagaste (${pesos(aCuenta)}) queda a favor` : ''}.</p>` : ''}
+    <div class="resumen"><div class="tot" style="border:0;margin:0;padding:0"><span>Primer mes (${c.semanas} ${c.semanas === 1 ? 'semana' : 'semanas'})</span><span>${pesos(c.primerMes)}</span></div></div>
+    <p class="nota alerta">Primero lo confirmamos nosotros y te avisamos. Recién ahí pagás el primer mes. Después se paga por mes, del 1 al 10.</p>
+    <button class="btn btn-azul btn-bloque" id="ok">Enviar el pedido</button>`);
   $('#ok').onclick = () => {
-    sueltas.forEach((r) => { r.estado = 'cancelada'; });
-    st.saldo += aCuenta;
-    const p = cobrar(c.primerMes);
-    st.fijo = { dia, horas, cons, desde, mesTotal: c.primerMes, mesPagado: c.primerMes - p.falta + (p.estado === 'revision' ? p.falta : 0), noVoy: [], estado: p.estado };
-    cerrar(); toast(p.estado === 'pagada' ? '¡Listo! Tu horario fijo está activo ✓' : 'Recibimos tu pedido. Se activa cuando llega el pago del primer mes.');
-    refrescar();
+    st.fijo = { dia, horas, cons, desde, mesTotal: c.primerMes, mesPagado: 0, noVoy: [], estado: 'pedido' };
+    cerrar(); toast('Recibimos tu pedido. Te avisamos cuando esté confirmado.'); refrescar();
   };
 }
 
