@@ -1,6 +1,7 @@
 // Cuentas del tablero del panel: node pruebas/probar_tablero.mjs
 import assert from 'node:assert/strict';
-import { acumular, paraLaMeta, turnosDe, techo } from '../web/js/tablero.js';
+import { acumular, limpio, paraLaMeta, proyeccion, techo } from '../web/js/tablero.js';
+import { libresDe, tramos, turnosDe } from '../web/js/hoja-hoy.js';
 import { columnas, diaVacio, horasPorPunto } from '../web/js/tablero-horas.js';
 import { momentoDe, monedasDe, saludoDe } from '../web/js/tablero-dibujos.js';
 
@@ -29,4 +30,12 @@ assert.equal(diaVacio(ds, '2027-02-01', '2027-02-15').d, '2027-02-04');   // no 
 assert.equal(diaVacio(ds, '2027-02-04', '2027-02-15'), null);
 const c = columnas(ds, { W: 400, hasta: 1, hoyI: 0, modo: 'puntos', color: '#000' });
 assert.equal((c.svg.match(/<circle/g) || []).length, 4 + 2 + 1); assert.equal((c.svg.match(/fill="none"/g) || []).length, 3);   // lo reservado va hueco
+
+assert.equal(tramos([9, 10, 11, 15]), 'de 9 a 12 y de 15 a 16'); assert.equal(tramos([8]), 'de 8 a 9'); assert.equal(tramos([8, 10, 12]), 'de 8 a 9, de 10 a 11 y de 12 a 13');
+const li = libresDe([{ fecha: 'a', hora: 9, consultorio_id: 1, tipo: 'fijo' }, { fecha: 'a', hora: 10, consultorio_id: 1, tipo: 'liberado' }, { fecha: 'a', hora: 10, consultorio_id: 2, tipo: 'bloqueo' }, { fecha: 'b', hora: 9, consultorio_id: 2, tipo: 'fijo' }], 'a', [{ id: 1 }, { id: 2 }], 9, 11);
+assert.deepEqual(li, [{ h: 9, libres: [2] }, { h: 10, libres: [1] }]);   // un fijo liberado es lugar libre; un bloqueo, no
+assert.deepEqual(libresDe([], 'a', [{ id: 1 }], 22, 21), []);
+assert.deepEqual(limpio(1000, 400), { queda: 600, mitad: 300, parte: 0.4 }); assert.deepEqual(limpio(100, 400), { queda: -300, mitad: -150, parte: 1 });
+const py = { valor: 1000, horas: 10, horasHastaHoy: 8, habilesPasados: 8, habiles: 26 };
+assert.equal(proyeccion({ ...py, dia: 7 }), null); assert.equal(proyeccion({ ...py, dia: 10 }), 2600); assert.equal(proyeccion({ ...py, dia: 10, horasHastaHoy: 1 }), 1000);
 console.log('Listo: tablero');

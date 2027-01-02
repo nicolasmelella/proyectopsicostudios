@@ -153,6 +153,16 @@ export function crearClienteDemo() {
       }
       i++;
     }
+    // Dos que venían todas las semanas y hace más de un mes que no: para "Dejaron de venir"
+    [[13, 'Paula Benítez', 12], [14, 'Andrés Molina', 16]].forEach(([id, nombre, h]) => {
+      db.profesionales.push({ id, nombre, whatsapp: `11555500${id + 10}`, profesion: 'Psicólogo/a', origen: 'Web', email: null, notas: null });
+      for (let s = 9; s >= 5; s--) {
+        let d = sumarDias(hoy, -7 * s); if (diaSemana(d) === 7) d = sumarDias(d, -1);
+        if (d < mes2 || !libre(6, d, [h, h + 1])) continue;
+        const r = agregarReserva(id, 6, d, [h, h + 1], 'confirmada', 0);
+        Object.assign(r, { origen: 'panel', creado_en: `${sumarDias(d, -5)}T15:00:00Z` }); pagar({ reserva_id: r.id }, r.precio_total, sumarDias(d, -1));
+      }
+    });
     // La última semana completa: un turno usado sin pagar y otro pago a medias, para el control semanal
     const lun = sumarDias(hoy, -(diaSemana(hoy) - 1) - 7), deLaSemana = db.reservas.filter((r) => r.fecha >= lun && r.fecha <= sumarDias(lun, 6));
     const uno = deLaSemana[0], dos = deLaSemana.find((r) => r.profesional_id !== uno?.profesional_id);

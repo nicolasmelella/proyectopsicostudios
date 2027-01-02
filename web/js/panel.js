@@ -11,6 +11,7 @@ import { crearControlWhatsapp } from './control-whatsapp.js';
 import { crearControlSemanal } from './control-semanal.js';
 import { crearQuienPago } from './quien-pago.js';
 import { crearTablero } from './tablero.js';
+import { crearHoy } from './hoja-hoy.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -29,7 +30,7 @@ const lunesDe = (f) => (diaSemana(f) === 7 ? sumarDias(f, 1) : sumarDias(f, 1 - 
 // Pestaña "Asistente" (asistente.js). Se crea al final, cuando ya están todas las funciones.
 let asistente = { pintar() {}, badge() {} };
 let inicio = { pintar() {} };
-let controlWa = { pintar() {} }, controlSemana = { pintar() {} }, costos = { pintar() {} }, quienPago = { pintar() {} }, tablero = { pintar() {} };
+let controlWa = { pintar() {} }, controlSemana = { pintar() {} }, costos = { pintar() {} }, quienPago = { pintar() {} }, tablero = { pintar() {} }, hojaHoy = { pintar() {} };
 
 const st = {
   fecha: hoyAR(),
@@ -40,7 +41,7 @@ const st = {
   equipo: [],
   precios: [],
   yo: null,
-  tab: 'inicio',
+  tab: esDemo() ? 'hoy' : 'inicio',
 };
 
 // ================================================================ utilidades
@@ -299,7 +300,8 @@ $('#btn-letra').onclick = () => {
 
 // ================================================================ pestañas
 // 6 secciones; algunas tienen solapas (cada solapa es una vista de las de siempre)
-const GRUPOS = { inicio: esDemo() ? ['inicio', 'tablero', 'numeros'] : ['inicio', 'numeros'], pendientes: esDemo() ? ['pendientes', 'controles'] : ['pendientes'],   // los controles, solo en la demo
+const GRUPOS = { inicio: esDemo() ? ['hoy', 'tablero', 'numeros'] : ['inicio', 'numeros'],   // en la demo, dos hojas: "Hoy" y "El mes"; los números quedan como detalle
+                 pendientes: esDemo() ? ['pendientes', 'controles'] : ['pendientes'],   // los controles, solo en la demo
                  agenda: ['semana', 'agenda'], cobros: esDemo() ? ['quien-pago', 'caja', 'fijos', 'costos'] : ['caja', 'fijos'],   // ídem
                  profesionales: ['profesionales'], ajustes: ['ajustes', 'asistente', 'equipo'] };
 const grupoDe = (tab) => Object.keys(GRUPOS).find((g) => GRUPOS[g].includes(tab)) || 'inicio';
@@ -310,9 +312,9 @@ function irA(tab) {
   ultimaVista[g] = tab;
   $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.grupo === g));
   $$('[data-de]').forEach((n) => n.classList.toggle('oculto', n.dataset.de !== g));
-  $$('.subtabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === tab));
+  $$('.subtabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.tab === (esDemo() && tab === 'numeros' ? 'tablero' : tab)));
   $$('[data-vista]').forEach((s) => s.classList.toggle('oculto', s.dataset.vista !== tab));
-  ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, tablero: () => tablero.pintar(), numeros: pintarNumeros, caja: pintarCaja, 'quien-pago': () => quienPago.pintar(), costos: () => costos.pintar(), controles: () => { controlSemana.pintar(); controlWa.pintar(); }, agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
+  ({ inicio: () => inicio.pintar(), equipo: pintarEquipo, semana: pintarSemana, hoy: () => hojaHoy.pintar(), tablero: () => tablero.pintar(), numeros: pintarNumeros, caja: pintarCaja, 'quien-pago': () => quienPago.pintar(), costos: () => costos.pintar(), controles: () => { controlSemana.pintar(); controlWa.pintar(); }, agenda: pintarAgenda, pendientes: pintarPendientes, fijos: pintarFijos, profesionales: pintarProfesionales, ajustes: pintarAjustes, asistente: () => asistente.pintar() })[tab]();
 }
 $$('.tabs button').forEach((b) => (b.onclick = () => irA(ultimaVista[b.dataset.grupo] || GRUPOS[b.dataset.grupo][0])));
 $$('.subtabs button').forEach((b) => (b.onclick = () => irA(b.dataset.tab)));
@@ -2408,15 +2410,27 @@ setInterval(() => { if (!$('#app').classList.contains('oculto') && $('#modal').c
 
 asistente = crearAsistente({ sb, st, llamar, toast, errorEn, errorDeFuncion, preguntar });
 inicio = crearInicio({ sb, $, $$, irA, errorEn });
-if (!esDemo()) { $('.subtabs[data-de="pendientes"]').remove(); $$('[data-tab="quien-pago"], [data-tab="costos"], [data-tab="tablero"]').forEach((b) => b.remove()); }
+if (!esDemo()) { $('.subtabs[data-de="pendientes"]').remove(); $$('[data-tab="quien-pago"], [data-tab="costos"], [data-tab="tablero"], [data-tab="hoy"]').forEach((b) => b.remove()); }
+else { $$('[data-tab="inicio"], .subtabs [data-tab="numeros"]').forEach((b) => b.remove()); const v = $('[data-vista="numeros"]'); v.classList.add('hoja'); v.insertAdjacentHTML('afterbegin', '<button class="btn btn-borde btn-chico" id="nu-volver">◀ Volver a El mes</button>'); $('#nu-volver').onclick = () => irA('tablero'); }
 controlWa = crearControlWhatsapp({ $, $$, esc, rangos, fechaLarga, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, irA,
   abrirReserva: modalNuevaReserva, verDia: (f) => { st.fecha = f; irA('agenda'); } });
 controlSemana = crearControlSemanal({ $, $$, esc, pesos, rangos, fechaLarga, fechaCorta, DIAS, diaSemana, sumarDias, hoyAR, sb, st, errorEn, waLink, primerNombre, leerTodo,
   cobrarReserva: detalleReserva, verFijo: (id) => detalleFijo(id, null, false) });
 costos = crearCostos({ $, esc, pesos, sb, st, hoyAR, sumarDias, diaSemana, errorEn, irA, demo: esDemo() });
-tablero = crearTablero({ $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, sb, irA, DIAS, errorEn,
+// Mensaje para mandar por WhatsApp: se puede retocar antes y siempre lo manda una persona
+function ofrecer({ titulo, texto, para }) {
+  const tel = !esDemo() && /^\d{8,}$/.test(para?.whatsapp || '') ? para.whatsapp : '';   // en la demo no se escribe a nadie: los números son inventados
+  abrirModal(`<h2>${esc(titulo)}</h2><p class="suave">Podés cambiarlo antes de mandarlo.${tel ? '' : ' Después elegís a quién en WhatsApp.'}</p>
+    <label class="oculto-visual" for="of-texto">Mensaje</label><textarea id="of-texto" rows="6">${esc(texto)}</textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn btn-wa" id="of-wa">Abrir WhatsApp</button><button class="btn btn-borde" id="of-copiar">Copiar</button></div>`);
+  $('#of-wa').onclick = () => open(tel ? waLink(tel, $('#of-texto').value) : `https://wa.me/?text=${encodeURIComponent($('#of-texto').value)}`, '_blank', 'noopener');
+  $('#of-copiar').onclick = async () => { try { await navigator.clipboard.writeText($('#of-texto').value); toast('Mensaje copiado'); } catch { $('#of-texto').select(); toast('Copialo desde el recuadro'); } };
+}
+const paraHojas = { $, $$, esc, pesos, rangos, fechaCorta, fechaLarga, DIAS, DIAS_CORTOS, diaSemana, sumarDias, hoyAR, horaAR, st, llamar, capacidad, sb, irA, errorEn, ofrecer,
   cobrar: (x) => (x.tipo === 'fijo' ? detalleFijo(x.id, hoyAR()) : detalleReserva(x.id)),
-  verDia: (f) => { st.fecha = f; irA('agenda'); } });
+  verDia: (f) => { st.fecha = f; irA('agenda'); } };
+tablero = crearTablero(paraHojas);
+hojaHoy = crearHoy(paraHojas);
 quienPago = crearQuienPago({ $, $$, esc, pesos, rangos, fechaCorta, DIAS, DIAS_CORTOS, sb, st, hoyAR, sumarDias, errorEn, leerTodo, waLink, primerNombre,
   cobrarReserva: detalleReserva, cobrarFijos: modalCobroFijos });
 
